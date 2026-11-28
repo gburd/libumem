@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-11-27
+
+illumos release: four defects in the port, two harness defects that hid
+results there, and a decision on the default heap.  Minor, not patch, because
+illumos behaviour changes (CPU-cache spreading, the sbrk heap's locking, the
+page discard).  ABI unchanged (soname libumem.so.2, libumem_malloc.so.1); no
+public header changed.  libumem.so.2 exports one new private symbol,
+`vmem_span_entries()`, declared only in the uninstalled `vmem_base.h` for a
+test.
+
 ### Fixed
 
 - **illumos: every thread used one per-CPU cache.**  The CPU hint fell back
@@ -74,6 +84,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   default.  `umem_alloc(3MALLOC)`, inherited from Solaris, said sbrk was the
   default and the fallback for an unsupported `backend=` value; both are
   mmap, and the page now says so.
+
+### Known
+
+- **illumos: `memalign()` of 8-32 KiB is slow on the default mmap heap**:
+  33 us per call against 6.3 us for illumos libumem (UltraSPARC, under
+  `LD_PRELOAD`); `backend=sbrk` gives 3.6 us.  Present in 4.3.3 as well.  Not
+  diagnosed.
+- **riscv64: `interpose_regress.sh` fails its per-call ratio** (0.42
+  against the 0.48 bar, which was set on x86_64 and aarch64), equally on
+  4.3.3.  `test_norseq.sh` still fails there, unchanged.
+- Not run for this release: OpenIndiana x86 (its results above are from the
+  review, at a0df1ed) and FreeBSD.
 
 ## [4.3.3] - 2026-11-25
 
