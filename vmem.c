@@ -331,6 +331,38 @@ static _Atomic uint32_t vmem_span_cnt;	/* live entries in vmem_span_tab */
 static _Atomic int vmem_span_saturated;	/* table full: fall back to hull */
 
 /* Writer helpers.  Caller holds vmem_heap's vm_lock (single writer). */
+
+/*
+ * Move entries [from, from + count) to [to, to + count); the ranges may
+ * overlap.  NB: the stores go through a volatile pointer so the compiler
+ * cannot turn the loop into a memmove() call (gcc's loop distribution and
+ * clang's loop idiom recognition both would).  The span table is first
+ * written inside umem_init(), on the first allocation, and the lazy PLT
+ * resolution of that first memmove() runs the dynamic linker on that stack:
+ * a0df1ed's shift loops took the first umem_alloc() on x86_64 from 5136 to
+ * 5528 B (test_first_alloc_small_stack's cap is 5400 B).  The table is
+ * written only on heap growth and return, so the volatile costs nothing
+ * that matters.
+ */
+static void
+vmem_span_table_move(uint32_t to, uint32_t from, uint32_t count)
+{
+	volatile vmem_span_ent_t *t = vmem_span_tab;
+	uint32_t k;
+
+	if (to < from) {
+		for (k = 0; k < count; k++) {
+			t[to + k].vse_base = t[from + k].vse_base;
+			t[to + k].vse_end = t[from + k].vse_end;
+		}
+	} else {
+		for (k = count; k > 0; k--) {
+			t[to + k - 1].vse_base = t[from + k - 1].vse_base;
+			t[to + k - 1].vse_end = t[from + k - 1].vse_end;
+		}
+	}
+}
+
 static void
 vmem_span_write_begin(void)
 {
@@ -369,7 +401,6 @@ vmem_span_table_insert(uintptr_t base, uintptr_t end)
 {
 	uint32_t n = atomic_load_explicit(&vmem_span_cnt, memory_order_relaxed);
 	uint32_t i = vmem_span_table_upper(base, n);
-	uint32_t j;
 	int joinprev = (i > 0 && vmem_span_tab[i - 1].vse_end == base);
 	int joinnext = (i < n && vmem_span_tab[i].vse_base == end);
 
@@ -381,8 +412,7 @@ vmem_span_table_insert(uintptr_t base, uintptr_t end)
 	vmem_span_write_begin();
 	if (joinprev && joinnext) {
 		vmem_span_tab[i - 1].vse_end = vmem_span_tab[i].vse_end;
-		for (j = i; j + 1 < n; j++)
-			vmem_span_tab[j] = vmem_span_tab[j + 1];
+		vmem_span_table_move(i, i + 1, n - i - 1);
 		atomic_store_explicit(&vmem_span_cnt, n - 1,
 		    memory_order_relaxed);
 	} else if (joinprev) {
@@ -390,8 +420,7 @@ vmem_span_table_insert(uintptr_t base, uintptr_t end)
 	} else if (joinnext) {
 		vmem_span_tab[i].vse_base = base;
 	} else {
-		for (j = n; j > i; j--)
-			vmem_span_tab[j] = vmem_span_tab[j - 1];
+		vmem_span_table_move(i + 1, i, n - i);
 		vmem_span_tab[i].vse_base = base;
 		vmem_span_tab[i].vse_end = end;
 		atomic_store_explicit(&vmem_span_cnt, n + 1,
@@ -409,7 +438,6 @@ vmem_span_table_remove(uintptr_t base, uintptr_t end)
 {
 	uint32_t n = atomic_load_explicit(&vmem_span_cnt, memory_order_relaxed);
 	uint32_t i = vmem_span_table_upper(base, n);
-	uint32_t j;
 	vmem_span_ent_t *e;
 
 	if (i == 0 || end > vmem_span_tab[i - 1].vse_end)
@@ -423,8 +451,7 @@ vmem_span_table_remove(uintptr_t base, uintptr_t end)
 	}
 	vmem_span_write_begin();
 	if (e->vse_base == base && e->vse_end == end) {
-		for (j = i - 1; j + 1 < n; j++)
-			vmem_span_tab[j] = vmem_span_tab[j + 1];
+		vmem_span_table_move(i - 1, i, n - i);
 		atomic_store_explicit(&vmem_span_cnt, n - 1,
 		    memory_order_relaxed);
 	} else if (e->vse_base == base) {
@@ -432,8 +459,7 @@ vmem_span_table_remove(uintptr_t base, uintptr_t end)
 	} else if (e->vse_end == end) {
 		e->vse_end = base;
 	} else {
-		for (j = n; j > i; j--)
-			vmem_span_tab[j] = vmem_span_tab[j - 1];
+		vmem_span_table_move(i + 1, i, n - i);
 		vmem_span_tab[i].vse_base = end;
 		vmem_span_tab[i].vse_end = e->vse_end;
 		e->vse_end = base;
