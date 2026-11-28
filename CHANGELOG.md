@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [4.4.0] - 2026-11-27
+## [4.4.0] - 2026-11-28
 
 illumos release: four defects in the port, two harness defects that hid
 results there, and a decision on the default heap.  Minor, not patch, because
@@ -63,6 +63,16 @@ test.
   of 10000 outstanding buffers was below what the per-thread caches, which
   findleaks cannot enumerate, hold with one worker per CPU (18479 on 36
   vCPUs, 29293 on 48).  The bound now scales with the thread count.
+- **riscv64: `interpose_regress.sh` failed its per-call ratio on every
+  correct build.**  The bar, 0.48, was derived on x86_64 and aarch64; riscv64
+  now has its own, calibrated the same way on real hardware (pre-fix library
+  0.29-0.31, post-fix 0.40-0.44): 0.37.
+- **x86_64: the first `umem_alloc()` used 392 B more stack** (5528 B, over
+  `test_first_alloc_small_stack`'s 5400 B cap).  The span-table coalescing
+  below shifted the table with loops gcc turned into `memmove()`, and that
+  first `memmove()` call made glibc's dynamic linker resolve it lazily, deep
+  on the first allocation's stack.  The shifts are explicit loops again:
+  5136 B, as in 4.3.3.
 
 ### Performance
 
@@ -91,9 +101,15 @@ test.
   33 us per call against 6.3 us for illumos libumem (UltraSPARC, under
   `LD_PRELOAD`); `backend=sbrk` gives 3.6 us.  Present in 4.3.3 as well.  Not
   diagnosed.
-- **riscv64: `interpose_regress.sh` fails its per-call ratio** (0.42
-  against the 0.48 bar, which was set on x86_64 and aarch64), equally on
-  4.3.3.  `test_norseq.sh` still fails there, unchanged.
+- **riscv64: `test_norseq.sh` fails** (accepted for this release).  rseq
+  registers and its RISC-V assembly is built and hardware-validated, but the
+  allocator's C call sites into the rseq per-CPU layer are compiled only for
+  x86_64 and aarch64, so on riscv64 that layer serves nothing and the test's
+  "layer enabled but served 0 allocations" check fails.  Allocation is
+  correct: it takes the per-CPU magazine layer under `cc_lock` instead, as
+  `UMEM_OPTIONS=norseq` does everywhere.  Present since the RISC-V asm landed
+  (4.3.0).  Wiring riscv64 into those call sites needs its own validation
+  under the signal-storm tests and a performance A/B.
 - Not run for this release: OpenIndiana x86 (its results above are from the
   review, at a0df1ed) and FreeBSD.
 
