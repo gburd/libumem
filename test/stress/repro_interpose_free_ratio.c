@@ -46,10 +46,11 @@
  * RATIO_MIN may be overridden with UMEM_INTERPOSE_RATIO_MIN.
  *
  * THE BAR is architecture-specific (see the #if below): x86_64/aarch64 use
- * 0.48, sparcv9 uses 0.15.  Post-fix medians 0.61 (x86) / 0.53 (arm) / ~0.34
- * (sparcv9); the x86/arm bar is that arch's post-fix floor minus the
- * null-control spread.  The pre-fix medians 0.409 / 0.395 are below the
- * x86/arm bar, so the test distinguishes the two states there; it will not
+ * 0.48, riscv64 0.37, sparcv9 0.15.  Post-fix medians 0.61 (x86) / 0.53
+ * (arm) / 0.42 (riscv64) / ~0.34 (sparcv9); the x86/arm/riscv64 bar is that
+ * arch's post-fix floor minus the null-control spread.  The pre-fix medians
+ * 0.409 / 0.395 / 0.30 are below those bars, so the test distinguishes the
+ * two states there; it will not
  * catch a regression smaller than ~10 %, and it says so here rather than
  * pretending otherwise.  On SPARC the ratio is both lower (ISA) and more
  * load-sensitive under `make check`, so its bar (0.15) is a coarse gross-
@@ -92,10 +93,20 @@
  *     half the post-fix value).  The deterministic regression guard on SPARC
  *     is the MECHANISM check, repro_interpose_free_scaling (2.0x t1->t8 = no
  *     global serialization); this ratio test is a coarse backstop there.
- * Override either with UMEM_INTERPOSE_RATIO_MIN.
+ *   riscv64 (Linux, Spacemit X100, 8 cores): calibrated the way x86/arm were,
+ *     pre-fix against post-fix, which they never were here: the same probe
+ *     source built against each library, 8 alternating reps (2026-11-28).
+ *     Pre-P8.3 (6705310) medians 0.289-0.305, post-fix (f0c475b) 0.404-0.436,
+ *     null API/API median 0.97-1.06.  The ISA's ratio is lower than x86's
+ *     with no regression in it, so 0.48 failed every correct build.  The bar
+ *     is 0.37: below the post-fix floor less that spread, above the whole
+ *     pre-fix range, so it still separates the two states.
+ * Override any of them with UMEM_INTERPOSE_RATIO_MIN.
  */
 #if defined(__sparc) || defined(__sparcv9)
 #define RATIO_MIN	0.15
+#elif defined(__riscv) && (__riscv_xlen == 64)
+#define RATIO_MIN	0.37
 #else
 #define RATIO_MIN	0.48
 #endif
