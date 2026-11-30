@@ -5,7 +5,7 @@
 #
 # Runs repro_first_alloc_race under LD_PRELOAD=libumem_malloc.so at 2, 4 and
 # 16 threads, malloc and memalign arms, UMEM_FIRST_ALLOC_RUNS times each
-# (default 5), every run SIGKILLed after 60 s.  A control run against the
+# (default 5), every run SIGKILLed after 180 s.  A control run against the
 # platform allocator (no preload) must pass first.
 #
 # On glibc Linux this passes with or without the fix (the C runtime
@@ -31,7 +31,7 @@ done
 # illumos runs 64-bit programs with LD_PRELOAD_64; set both.
 RUNS=${UMEM_FIRST_ALLOC_RUNS:-5}
 
-# run_bounded <preload|""> <args...>: run once, kill -9 after 60 s (timeout(1)
+# run_bounded <preload|""> <args...>: run once, kill -9 after 180 s (timeout(1)
 # has been seen to leave a hung LD_PRELOAD child alive).  Returns the exit
 # status, or 124 when killed.
 run_bounded() {
@@ -43,7 +43,9 @@ run_bounded() {
 		"$BIN" "$@" >"$OUT" 2>&1 &
 	fi
 	pid=$!
-	for ((t = 0; t < 600; t++)); do
+	# 180 s: on a 2-CPU UltraSPARC under make check load the --align
+	# --threads=16 arm takes 33-41 s per run and has crossed 60 s.
+	for ((t = 0; t < 1800; t++)); do
 		kill -0 "$pid" 2>/dev/null || { wait "$pid"; return $?; }
 		sleep 0.1
 	done

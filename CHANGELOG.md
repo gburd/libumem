@@ -43,8 +43,9 @@ test.
   FreeBSD does not mount (now sysctl); `test_writer_nofollow` used GNU
   `stat -c`; and the lldb tests ran an lldb with no Python (now SKIP).
 - **illumos x86_64: `interpose_regress.sh`'s per-call bar** was the Linux
-  0.48, inside the correct range there (0.48-0.56); it is 0.45, calibrated
-  against the pre-fix library (0.41).
+  0.48, inside the correct range there; it is 0.41, calibrated against the
+  pre-fix library quiet and under `make check` load (pre-fix 0.39-0.41,
+  post-fix 0.42-0.56).
 - **libumem did not build on macOS.**  configure passed Darwin
   `-D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE`, which hides `bzero`, `sbrk`,
   `issetugid`, `MAP_ANON` and `dladdr` there (adding `_DARWIN_C_SOURCE`
