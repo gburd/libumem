@@ -17,6 +17,17 @@ test.
 
 ### Fixed
 
+- **`LD_PRELOAD`: umem_init() could deadlock against its own update thread**
+  (introduced by the 4.3.3 race fix).  umem_init() starts the update thread
+  and then needs a lock that thread holds across its first condvar wait;
+  where that wait allocates (FreeBSD's libthr does, for a condvar it has not
+  yet allocated), the allocation waited for umem_init().  The update thread
+  is now served from the bootstrap tables until init finishes.  Regression
+  `test_init_update_thread_malloc.sh`, which forces the ordering on every
+  platform (FreeBSD: 5 of 5 runs hung before, 0 after).
+- **FreeBSD: the test suite did not build**, because
+  `test_first_alloc_small_stack` used `pthread_getattr_np()`, which FreeBSD
+  spells `pthread_attr_get_np()`.
 - **libumem did not build on macOS.**  configure passed Darwin
   `-D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE`, which hides `bzero`, `sbrk`,
   `issetugid`, `MAP_ANON` and `dladdr` there (adding `_DARWIN_C_SOURCE`
@@ -121,8 +132,8 @@ test.
   `UMEM_OPTIONS=norseq` does everywhere.  Present since the RISC-V asm landed
   (4.3.0).  Wiring riscv64 into those call sites needs its own validation
   under the signal-storm tests and a performance A/B.
-- Not run for this release: OpenIndiana x86 (its results above are from the
-  review, at a0df1ed) and FreeBSD.
+- macOS: built by the PR author (aarch64-darwin, `nix build`); the test
+  suite is not ported there and was not run.
 
 ## [4.3.3] - 2026-11-25
 
