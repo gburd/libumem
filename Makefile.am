@@ -37,6 +37,7 @@ noinst_PROGRAMS = umem_test umem_test2 umem_test3 \
 		  test/stress/stress_concurrency_oracle \
 		  test/stress/repro_calloc_interpose_race \
 		  test/stress/repro_first_alloc_race \
+		  test/integration/repro_init_update_thread_malloc \
 		  test/unit/test_overflow_contracts \
 		  test/unit/test_free_null \
 		  test/unit/test_aligned_contracts \
@@ -771,6 +772,14 @@ test_stress_repro_first_alloc_race_SOURCES = \
 	test/stress/repro_first_alloc_race.c
 test_stress_repro_first_alloc_race_LDFLAGS = -pthread
 
+# The update thread allocating while umem_init() runs must not deadlock it.
+# Not linked against libumem (see the file); -rdynamic so its pthread_cond_*
+# interposers preempt libc's for calls made from libumem.so.  Driven by
+# test_init_update_thread_malloc.sh.
+test_integration_repro_init_update_thread_malloc_SOURCES = \
+	test/integration/repro_init_update_thread_malloc.c
+test_integration_repro_init_update_thread_malloc_LDFLAGS = -pthread -rdynamic
+
 # P1.7(a,b) regression: checked arithmetic in the arena and bootstrap paths.
 test_unit_test_overflow_contracts_SOURCES = test/unit/test_overflow_contracts.c
 test_unit_test_overflow_contracts_LDADD = libumem.la
@@ -985,6 +994,7 @@ TESTS += test/unit/test_overflow_contracts \
 	test/unit/test_inspect_contracts \
 	test/stress/interpose_regress.sh \
 	test/stress/test_first_alloc_race.sh \
+	test/integration/test_init_update_thread_malloc.sh \
 	test/stress/oracle_control.sh \
 	test/stress/test_norseq.sh \
 	test/unit/test_lifecycle_churn \
@@ -1401,6 +1411,7 @@ dist_noinst_SCRIPTS = test/debugger/test_inspect_e2e.sh \
 	test/bench/check_budget.sh \
 	test/stress/interpose_regress.sh \
 	test/stress/test_first_alloc_race.sh \
+	test/integration/test_init_update_thread_malloc.sh \
 	test/security/test_no_path_exec.sh \
 	test/security/test_secure_env_gate.sh \
 	test/security/test_writer_nofollow.sh \
