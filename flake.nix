@@ -64,6 +64,21 @@
 
           enableParallelBuilding = true;
 
+          # On Darwin build and install only what ships (the libraries, the
+          # umem/umemctl tools, headers and debugger helpers).  The in-tree
+          # test and bench programs that `make all` also builds use Linux-only
+          # APIs (pthread_barrier_t, SYS_clock_gettime) and are not ported.
+          buildFlags = lib.optionals targetPkgs.stdenv.hostPlatform.isDarwin [
+            "libumem.la"
+            "libumem_malloc.la"
+            "tools/umem"
+            "tools/umemctl"
+          ];
+          installTargets = lib.optionals targetPkgs.stdenv.hostPlatform.isDarwin [
+            "install-exec"
+            "install-data"
+          ];
+
           preConfigure = ''
             # Fail loudly if flake.nix's `version` has drifted from AC_INIT.
             # The literal above cannot be derived from configure.ac at eval time
