@@ -46,7 +46,7 @@
  * RATIO_MIN may be overridden with UMEM_INTERPOSE_RATIO_MIN.
  *
  * THE BAR is architecture-specific (see the #if below): x86_64/aarch64 use
- * 0.48, riscv64 0.37, sparcv9 0.15.  Post-fix medians 0.61 (x86) / 0.53
+ * 0.48 (0.45 on illumos x86_64), riscv64 0.37, sparcv9 0.15.  Post-fix medians 0.61 (x86) / 0.53
  * (arm) / 0.42 (riscv64) / ~0.34 (sparcv9); the x86/arm/riscv64 bar is that
  * arch's post-fix floor minus the null-control spread.  The pre-fix medians
  * 0.409 / 0.395 / 0.30 are below those bars, so the test distinguishes the
@@ -101,12 +101,18 @@
  *     with no regression in it, so 0.48 failed every correct build.  The bar
  *     is 0.37: below the post-fix floor less that spread, above the whole
  *     pre-fix range, so it still separates the two states.
+ *   x86_64 illumos (OpenIndiana, EC2 c5.4xlarge): calibrated the same way
+ *     (2026-11-30).  Pre-P8.3 medians 0.409-0.414, post-fix (27a1097)
+ *     0.477-0.563.  0.48 failed a correct build inside `make check`
+ *     (0.465); the bar is 0.45, between the two ranges.
  * Override any of them with UMEM_INTERPOSE_RATIO_MIN.
  */
 #if defined(__sparc) || defined(__sparcv9)
 #define RATIO_MIN	0.15
 #elif defined(__riscv) && (__riscv_xlen == 64)
 #define RATIO_MIN	0.37
+#elif defined(__sun) && defined(__x86_64__)
+#define RATIO_MIN	0.45
 #else
 #define RATIO_MIN	0.48
 #endif
