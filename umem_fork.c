@@ -389,4 +389,19 @@ umem_forkhandler_init(void)
 	 */
 	(void) pthread_atfork(umem_lockup, umem_release, umem_release_child);
 #endif
+#if defined(__FreeBSD__)
+	/*
+	 * FreeBSD's libthr allocates a PTHREAD_COND_INITIALIZER condvar on its
+	 * first use, with calloc().  These two are first used inside the
+	 * allocator: umem_init() broadcasts umem_init_cv and the update thread
+	 * waits on umem_update_cv with locks held, so that calloc() re-entered
+	 * umem mid-init or under vmem's locks and could hang (2 thread probes
+	 * in 120 hung with UMEM_DEBUG=guards under load, before and after
+	 * v4.4.0).  Initializing them here, from the library constructor, does
+	 * the allocation while nothing else is running; under LD_PRELOAD the
+	 * interposer is still in BOOTSTRAP and serves it from its own tables.
+	 */
+	(void) pthread_cond_init(&umem_init_cv, NULL);
+	(void) pthread_cond_init(&umem_update_cv, NULL);
+#endif
 }

@@ -93,6 +93,7 @@ extern umem_log_header_t *umem_failure_log;
 extern umem_log_header_t *umem_slab_log;
 
 extern mutex_t umem_init_lock;
+extern cond_t umem_init_cv;
 
 extern mutex_t umem_cache_lock;
 extern umem_cache_t umem_null_cache;
