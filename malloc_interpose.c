@@ -65,6 +65,7 @@
  */
 extern int umem_ready;
 extern thread_t umem_init_thr;
+extern thread_t umem_update_thr;
 extern int umem_init(void);
 extern void *umem_malloc(size_t);
 extern void umem_malloc_free(void *);
@@ -667,6 +668,16 @@ umem_interpose_init(void)
  * which is right; the initializer always sees its own store.  After a failed
  * init (UMEM_READY_INIT_FAILED) nothing calls umem_init() again, as before.
  *
+ * NOR THE UPDATE THREAD.  umem_init() starts it near the end and then
+ * re-takes umem_update_lock before it can finish; the update thread holds
+ * that lock in its first pthread_cond_timedwait(), and FreeBSD's libthr
+ * allocates the condvar there.  Had that allocation waited here for
+ * umem_init(), each thread would wait for the other (test_aligned_contracts
+ * hung in make check on FreeBSD 15.1).  umem_update_thr is published, under
+ * umem_update_lock, before the new thread passes its startup handshake, so
+ * every allocation it makes after that sees it; it is served from the
+ * bootstrap tables until init finishes, as the initializer's recursion is.
+ *
  * NB: callers test interpose_state == INTERPOSE_BOOTSTRAP inline before
  * calling.  Out of line, an unconditional call cost every READY malloc() a
  * call/return: the per-call ratio probe fell from 0.51 to 0.48 on Graviton3.
@@ -676,7 +687,7 @@ interpose_try_ready(void)
 {
 	if (umem_ready == UMEM_READY_STARTUP ||
 	    (umem_ready == UMEM_READY_INITING &&
-	    umem_init_thr != thr_self()))
+	    umem_init_thr != thr_self() && umem_update_thr != thr_self()))
 		(void) umem_init();
 
 	if (umem_ready == UMEM_READY) {
