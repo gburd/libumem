@@ -18,8 +18,8 @@ if ! command -v lldb >/dev/null 2>&1; then
 	echo "SKIP: lldb not installed"
 	exit 0
 fi
-if ! lldb --batch -o "script -l python -- print('umem-py-ok')" 2>/dev/null |
-    grep -q umem-py-ok; then
+if ! lldb --batch -o "script -l python -- print(6*7)" 2>/dev/null |
+    grep -qx 42; then
 	echo "SKIP: this lldb has no Python scripting (umem_lldb.py needs it)"
 	exit 77
 fi

@@ -54,8 +54,8 @@ skip_unless_lldb() {
 	# umem_lldb.py needs lldb's Python; FreeBSD's base lldb is built
 	# without a scripting language ("Embedded script interpreter
 	# unavailable").
-	lldb --batch -o "script -l python -- print('umem-py-ok')" 2>/dev/null |
-	    grep -q umem-py-ok ||
+	lldb --batch -o "script -l python -- print(6*7)" 2>/dev/null |
+	    grep -qx 42 ||
 	    { echo "SKIP: this lldb has no Python scripting"; exit 77; }
 }
 

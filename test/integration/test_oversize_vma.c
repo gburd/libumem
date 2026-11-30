@@ -40,7 +40,8 @@
  * pointers: a span below the guard is discarded, so it must not still hold
  * its old bytes.  illumos's MADV_DONTNEED drops RSS but keeps the data (it only
  * syncs), which left every freed span readable as it was; the discard is
- * MADV_PURGE there (pal_mem.h).
+ * MADV_PURGE there; FreeBSD's advice keeps both RSS and the data, so there
+ * it is a MAP_FIXED remap (pal_mem.h).
  */
 
 #include "umem.h"
@@ -186,17 +187,12 @@ main(int argc, char **argv)
 	/*
 	 * The freed spans' contents are gone.  Nothing has allocated since the
 	 * frees, so every one is still free and still mapped read-write (the
-	 * guard is not in play below 16 MiB).  Asserted where the decommit
-	 * discards (Linux, illumos); FreeBSD's MADV_DONTNEED and MADV_FREE do
-	 * not promise to, so there the count is only reported.
+	 * guard is not in play below 16 MiB).
 	 */
 	for (i = 0; i < freed; i++)
 		kept += stale_pages(gone[i]);
 	printf("  freed spans read back: %ld of %ld pages still hold their "
 	    "old data\n", kept, (long)freed * (OBJ / 4096));
-#if !defined(__linux__) && !defined(__sun)
-	kept = 0;
-#endif
 	if (kept != 0) {
 		printf("RESULT: FAIL (freed spans below the guard were not "
 		    "discarded: a stale pointer still reads their contents)\n");
