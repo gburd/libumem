@@ -185,14 +185,38 @@ umem_pal_map_rw(size_t size)
  * semantics (madvise(3C)), and is cheaper too: DONTNEED writes the dirty
  * pages to swap (256 MiB advised took 256 MiB of swap), PURGE drops them.
  * Dirtying 64 KiB and advising it costs 666 us with PURGE against 2,339 us
- * with DONTNEED on UltraSPARC.  FreeBSD's MADV_DONTNEED does not discard
- * either; there only the mmap guard keeps a freed span from being read.
+ * with DONTNEED on UltraSPARC.
+ *
+ * FreeBSD has no discarding advice at all: MADV_DONTNEED lowers the pages'
+ * priority and MADV_FREE marks them reclaimable, and after either a freed
+ * span keeps its RSS and its data until memory runs short (64 MiB advised:
+ * RSS unchanged, every page still readable).  There DONTNEED maps fresh
+ * zero-fill memory over the span with MAP_FIXED and the same protection:
+ * RSS drops and the contents go at once, as on Linux, and the kernel merges
+ * the mapping into its neighbours (500 spans returned that way left the
+ * mapping count unchanged, where a PROT_NONE guard added one per span).
  */
 #if defined(__sun) && defined(MADV_PURGE)
 #define	UMEM_PAL_MADV_DISCARD	MADV_PURGE
 #else
 #define	UMEM_PAL_MADV_DISCARD	MADV_DONTNEED
 #endif
+
+/*
+ * NB: on FreeBSD this replaces the pages.  Callers pass only a span nothing
+ * references any more (vmem_mmap_free(): a whole freed span of the heap's
+ * own mapping); never a range that shares a page with live data.
+ */
+static inline void
+umem_pal_discard(void *addr, size_t size)
+{
+#if defined(__FreeBSD__)
+	(void) mmap(addr, size, UMEM_PAL_ALLOC_PROT,
+	    UMEM_PAL_ALLOC_FLAGS | MAP_FIXED, -1, 0);
+#else
+	(void) madvise(addr, size, UMEM_PAL_MADV_DISCARD);
+#endif
+}
 
 /*
  * umem_pal_decommit() -- return physical pages to the OS by the exact method
@@ -226,7 +250,7 @@ umem_pal_decommit(void *addr, size_t size, int mode)
 		(void) madvise(addr, size, UMEM_PAL_MADV_DISCARD);
 #endif
 	} else {
-		(void) madvise(addr, size, UMEM_PAL_MADV_DISCARD);
+		umem_pal_discard(addr, size);
 	}
 #endif
 }
