@@ -25,9 +25,26 @@ test.
   is now served from the bootstrap tables until init finishes.  Regression
   `test_init_update_thread_malloc.sh`, which forces the ordering on every
   platform (FreeBSD: 5 of 5 runs hung before, 0 after).
-- **FreeBSD: the test suite did not build**, because
-  `test_first_alloc_small_stack` used `pthread_getattr_np()`, which FreeBSD
-  spells `pthread_attr_get_np()`.
+- **FreeBSD: threads could hang in umem's first condvar use.**  libthr
+  allocates a statically-initialized condvar on its first use, with
+  `calloc()`; `umem_init_cv` and `umem_update_cv` are first used inside the
+  allocator, so that allocation re-entered umem under its own locks (about 3%
+  of a two-thread first-allocation probe under load, 4.3.3 included).  Both
+  are initialized in the library constructor on FreeBSD now (0 of 150).
+- **FreeBSD: freed heap spans kept their memory and their contents.**
+  FreeBSD's `MADV_DONTNEED` (like its `MADV_FREE`) neither releases nor
+  discards: RSS did not drop and a stale pointer read the freed object back.
+  Spans below `mmap_guard` are now returned by mapping zero-fill memory over
+  them with `MAP_FIXED` and the same protection: RSS drops, the contents go,
+  and the mapping count does not grow.  Regression `test_oversize_vma`.
+- **FreeBSD: the test suite did not build or pass.**
+  `test_first_alloc_small_stack` used `pthread_getattr_np()` (FreeBSD:
+  `pthread_attr_get_np()`); the RSS and mapping counters read `/proc`, which
+  FreeBSD does not mount (now sysctl); `test_writer_nofollow` used GNU
+  `stat -c`; and the lldb tests ran an lldb with no Python (now SKIP).
+- **illumos x86_64: `interpose_regress.sh`'s per-call bar** was the Linux
+  0.48, inside the correct range there (0.48-0.56); it is 0.45, calibrated
+  against the pre-fix library (0.41).
 - **libumem did not build on macOS.**  configure passed Darwin
   `-D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE`, which hides `bzero`, `sbrk`,
   `issetugid`, `MAP_ANON` and `dladdr` there (adding `_DARWIN_C_SOURCE`
