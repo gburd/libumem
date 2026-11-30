@@ -167,7 +167,12 @@ _sbrk_grow_aligned(size_t min_size, size_t low_align, size_t high_align,
 		return ((void *)-1);
 	}
 
+#if defined(__APPLE__)
+	/* Darwin's brk() returns a pointer, (void *)-1 on failure. */
+	brk_result = (brk((void *)new_brk) == (void *)-1) ? -1 : 0;
+#else
 	brk_result = brk((void *)new_brk);
+#endif
 	mutex_unlock(&sbrk_lock);
 
 	if (brk_result != 0)

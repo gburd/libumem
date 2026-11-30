@@ -17,6 +17,17 @@ test.
 
 ### Fixed
 
+- **libumem did not build on macOS.**  configure passed Darwin
+  `-D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE`, which hides `bzero`, `sbrk`,
+  `issetugid`, `MAP_ANON` and `dladdr` there (adding `_DARWIN_C_SOURCE`
+  does not restore them), and `vmem_sbrk.c` assumed `brk()` returns `int`
+  where Darwin's returns a pointer.  Darwin now takes the BSD branch (no
+  feature-test macros), and the flake builds only the libraries, tools,
+  headers and debugger helpers there: the in-tree test and bench programs
+  use Linux-only APIs (`pthread_barrier_t`, `SYS_clock_gettime`) and are
+  not ported.  The flake's `version` also caught up with `AC_INIT`, so
+  `nix build` passes its own version check again (it had failed on every tag
+  from v4.2.2).
 - **illumos: every thread used one per-CPU cache.**  The CPU hint fell back
   to `thr_self() >> 12`, and illumos thread ids are small integers, so the
   hint was 0 for every thread and every magazine-layer operation (sizes

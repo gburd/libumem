@@ -47,7 +47,7 @@
           # Nix cannot read configure.ac at eval time without IFD, so this stays
           # a literal -- but the configurePhase below asserts they agree, so a
           # mismatch fails the build instead of shipping a wrong version again.
-          version = "4.2.1";
+          version = "4.4.0";
 
           src = lib.cleanSource ./.;
 
@@ -63,6 +63,21 @@
           ];
 
           enableParallelBuilding = true;
+
+          # On Darwin build and install only what ships (the libraries, the
+          # umem/umemctl tools, headers and debugger helpers).  The in-tree
+          # test and bench programs that `make all` also builds use Linux-only
+          # APIs (pthread_barrier_t, SYS_clock_gettime) and are not ported.
+          buildFlags = lib.optionals targetPkgs.stdenv.hostPlatform.isDarwin [
+            "libumem.la"
+            "libumem_malloc.la"
+            "tools/umem"
+            "tools/umemctl"
+          ];
+          installTargets = lib.optionals targetPkgs.stdenv.hostPlatform.isDarwin [
+            "install-exec"
+            "install-data"
+          ];
 
           preConfigure = ''
             # Fail loudly if flake.nix's `version` has drifted from AC_INIT.

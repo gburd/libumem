@@ -28,10 +28,11 @@ AC_MSG_CHECKING([for C17 support])
 OLD_CFLAGS="$CFLAGS"
 # Add feature test macros for POSIX and GNU/BSD extensions.
 # On BSDs, _POSIX_C_SOURCE hides BSD APIs (gettimeofday, sbrk, etc.)
-# so we skip it there; BSD headers provide POSIX APIs by default.
+# so we skip it there; BSD headers provide POSIX APIs by default.  Darwin
+# behaves the same, even with _DARWIN_C_SOURCE added (bzero, sbrk vanish).
 UNAME_S=$(uname -s 2>/dev/null || echo unknown)
 case "$UNAME_S" in
-  FreeBSD*|DragonFly*|NetBSD*|OpenBSD*)
+  FreeBSD*|DragonFly*|NetBSD*|OpenBSD*|Darwin*)
     PLATFORM_FEATURE_FLAGS=""
     ;;
   SunOS*)
