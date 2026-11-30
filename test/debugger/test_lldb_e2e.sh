@@ -18,6 +18,11 @@ if ! command -v lldb >/dev/null 2>&1; then
 	echo "SKIP: lldb not installed"
 	exit 0
 fi
+if ! lldb --batch -o "script -l python -- print('umem-py-ok')" 2>/dev/null |
+    grep -q umem-py-ok; then
+	echo "SKIP: this lldb has no Python scripting (umem_lldb.py needs it)"
+	exit 77
+fi
 if [[ ! -x $ROOT/test/test_inspect_live ]]; then
 	echo "FAIL: test/test_inspect_live not built"
 	exit 1

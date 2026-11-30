@@ -50,6 +50,10 @@ fi
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 FAIL=0
+# stat(1) is GNU's `-c` on Linux and the BSDs' `-f` on FreeBSD/macOS.
+fsize() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null; }
+fmode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
+
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; FAIL=1; }
 
@@ -76,9 +80,9 @@ rc=$(write_profile_to "$LINK")
 if [[ $rc -ne 0 ]]; then
 	fail "helper exited $rc in the symlink arm"
 elif ! grep -q "DO-NOT-TRUNCATE-ME" "$VICTIM" 2>/dev/null; then
-	fail "symlink target was clobbered ($(stat -c %s "$VICTIM" 2>/dev/null) bytes)"
+	fail "symlink target was clobbered ($(fsize "$VICTIM") bytes)"
 else
-	pass "symlink target intact ($(stat -c %s "$VICTIM") bytes, content preserved)"
+	pass "symlink target intact ($(fsize "$VICTIM") bytes, content preserved)"
 fi
 
 # ----------------------------------------------------------------- B: hardlink
@@ -94,9 +98,9 @@ rc=$(write_profile_to "$HLINK")
 if [[ $rc -ne 0 ]]; then
 	fail "helper exited $rc in the hardlink arm"
 elif ! grep -q "DO-NOT-TRUNCATE-ME" "$VICTIM2" 2>/dev/null; then
-	fail "hardlinked file was clobbered ($(stat -c %s "$VICTIM2" 2>/dev/null) bytes)"
+	fail "hardlinked file was clobbered ($(fsize "$VICTIM2") bytes)"
 else
-	pass "hardlinked file intact ($(stat -c %s "$VICTIM2") bytes, content preserved)"
+	pass "hardlinked file intact ($(fsize "$VICTIM2") bytes, content preserved)"
 fi
 
 # ------------------------------------------------------------------- C: control
@@ -107,9 +111,9 @@ rc=$(write_profile_to "$PLAIN")
 if [[ $rc -ne 0 ]]; then
 	fail "helper exited $rc in the control arm"
 elif [[ -s $PLAIN ]]; then
-	pass "profile written to an ordinary path ($(stat -c %s "$PLAIN") bytes)"
+	pass "profile written to an ordinary path ($(fsize "$PLAIN") bytes)"
 	# Also assert the tightened mode: a profile holds heap addresses.
-	mode=$(stat -c %a "$PLAIN")
+	mode=$(fmode "$PLAIN")
 	if [[ $mode == 600 ]]; then
 		pass "profile mode is 0600"
 	else

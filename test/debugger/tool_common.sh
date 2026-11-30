@@ -51,6 +51,12 @@ skip_unless_gdb() {
 
 skip_unless_lldb() {
 	command -v lldb >/dev/null 2>&1 || { echo "SKIP: lldb not installed"; exit 77; }
+	# umem_lldb.py needs lldb's Python; FreeBSD's base lldb is built
+	# without a scripting language ("Embedded script interpreter
+	# unavailable").
+	lldb --batch -o "script -l python -- print('umem-py-ok')" 2>/dev/null |
+	    grep -q umem-py-ok ||
+	    { echo "SKIP: this lldb has no Python scripting"; exit 77; }
 }
 
 # config.h is the authority (same test as test_introspect_sock_path.sh): when

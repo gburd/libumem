@@ -18,8 +18,10 @@
  * illumos: there RSS is psinfo_t.pr_rssize (KiB) in /proc/self/psinfo, and
  * the mapping list is an array of prmap_t in /proc/self/map.  getrusage()'s
  * ru_maxrss is NOT a usable fallback on illumos -- it is left 0 there
- * (verified on SunOS 5.11, 2026-10-17).  Header-only so each test picks it up
- * without a new library object.
+ * (verified on SunOS 5.11, 2026-10-17).  FreeBSD mounts no /proc by default;
+ * there both come from sysctl (kern.proc.pid, kern.proc.vmmap), and before
+ * they did test_oversize_vma read RSS as 0 and failed.  Header-only so each
+ * test picks it up without a new library object.
  *
  *   pm_rss_kb()     resident set size in KiB, or -1 if unavailable.
  *   pm_vma_count()  number of address-space mappings, or -1 if unavailable.
@@ -30,11 +32,17 @@
 
 #include <stdio.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 #if defined(__sun) || defined(__illumos__)
 #include <fcntl.h>
 #include <unistd.h>
 #include <procfs.h>		/* psinfo_t, prmap_t */
+#elif defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#include <sys/user.h>		/* struct kinfo_proc */
+#include <unistd.h>
 #endif
 
 static inline long
@@ -63,6 +71,15 @@ pm_rss_kb(void)
 		kb = (long)ps.pr_rssize;	/* already in KiB */
 	(void) close(fd);
 	return (kb);
+#elif defined(__FreeBSD__)
+	/* No /proc by default; kern.proc.pid gives ki_rssize in pages. */
+	int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)getpid() };
+	struct kinfo_proc kp;
+	size_t len = sizeof (kp);
+
+	if (sysctl(mib, 4, &kp, &len, NULL, 0) != 0 || len != sizeof (kp))
+		return (-1);
+	return ((long)kp.ki_rssize * (getpagesize() / 1024));
 #else
 	return (-1);
 #endif
@@ -94,6 +111,35 @@ pm_vma_count(void)
 	if (sz >= 0)
 		n = (long)(sz / (off_t)sizeof (prmap_t));
 	(void) close(fd);
+	return (n);
+#elif defined(__FreeBSD__)
+	/*
+	 * kern.proc.vmmap returns packed, variable-length kinfo_vmentry
+	 * records; count them by their kve_structsize.  Sized by a first call,
+	 * with slack for mappings made in between.
+	 */
+	int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_VMMAP, (int)getpid() };
+	size_t len = 0;
+	char *buf, *p, *end;
+	long n = 0;
+
+	if (sysctl(mib, 4, NULL, &len, NULL, 0) != 0)
+		return (-1);
+	len = len * 4 / 3 + 4096;
+	if ((buf = malloc(len)) == NULL)
+		return (-1);
+	if (sysctl(mib, 4, buf, &len, NULL, 0) != 0) {
+		free(buf);
+		return (-1);
+	}
+	for (p = buf, end = buf + len; p < end; n++) {
+		int sz = ((struct kinfo_vmentry *)(void *)p)->kve_structsize;
+
+		if (sz <= 0)
+			break;
+		p += sz;
+	}
+	free(buf);
 	return (n);
 #else
 	return (-1);
