@@ -5,12 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [4.4.0] - 2026-11-28
+## [4.4.0] - 2026-11-30
 
-illumos release: four defects in the port, two harness defects that hid
-results there, and a decision on the default heap.  Minor, not patch, because
-illumos behaviour changes (CPU-cache spreading, the sbrk heap's locking, the
-page discard).  ABI unchanged (soname libumem.so.2, libumem_malloc.so.1); no
+illumos and FreeBSD release: four defects in the illumos port, three in the
+FreeBSD one, an init deadlock that 4.3.3 introduced, the test suite brought
+up on both, a macOS build, and a decision on the default heap.  Minor, not
+patch, because illumos and FreeBSD behaviour changes (CPU-cache spreading,
+the sbrk heap's locking, the page discard).  Qualified at the tagged commit
+on Debian 13 x86_64 (c7i) and aarch64 (c7g), FreeBSD 15.1 amd64,
+OpenIndiana x86_64, illumos UltraSPARC, and RISC-V (Spacemit X100; one
+accepted failure, below).  ABI unchanged (soname libumem.so.2, libumem_malloc.so.1); no
 public header changed.  libumem.so.2 exports one new private symbol,
 `vmem_span_entries()`, declared only in the uninstalled `vmem_base.h` for a
 test.
