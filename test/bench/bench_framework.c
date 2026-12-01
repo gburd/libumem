@@ -18,6 +18,8 @@
 #if defined(__sun) || defined(__illumos__)
 #include <fcntl.h>
 #include <procfs.h>		/* psinfo_t: pr_rssize (illumos RSS source) */
+#elif defined(__APPLE__)
+#include <mach/mach.h>
 #endif
 
 /* Get RSS (Resident Set Size) in bytes */
@@ -72,6 +74,15 @@ static size_t bench_read_status_field(const char *name) {
 size_t bench_get_vmrss_bytes(void) {
 #ifdef __linux__
     return bench_read_status_field("VmRSS:");
+#elif defined(__APPLE__)
+    /* ru_maxrss is the peak on macOS; task_info has the current RSS. */
+    mach_task_basic_info_data_t info;
+    mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
+
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                  (task_info_t)&info, &n) != KERN_SUCCESS)
+        return 0;
+    return (size_t)info.resident_size;
 #else
     return bench_get_rss_bytes();
 #endif
