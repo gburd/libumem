@@ -60,7 +60,12 @@ main(void)
 	(void) setenv("UMEM_OPTIONS", "backend=sbrk", 1);
 	big[0] = umem_alloc(64, UMEM_DEFAULT);
 	if (big[0] == NULL) {
+#if defined(__APPLE__)
+		/* The break is a fixed 4 MiB emulated region there. */
+		printf("SKIP: the sbrk heap cannot initialize on macOS\n");
+#else
 		printf("SKIP: umem did not initialize\n");
+#endif
 		return (77);
 	}
 	umem_free(big[0], 64);

@@ -9,4 +9,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 bin="$here/test_errno_preserved"
 [[ -x $bin ]] || bin="$here/.libs/test_errno_preserved"
 [[ -x $bin ]] || { echo "SKIP: test_errno_preserved not built"; exit 77; }
+# macOS emulates the break in a fixed 4 MiB region (vmem_sbrk.c), so
+# the opt-in sbrk heap cannot initialize there: umem_alloc(64) returns NULL.
+if [[ $(uname -s) == Darwin ]]; then
+	echo "SKIP: the sbrk heap cannot initialize on macOS (4 MiB emulated break)"
+	exit 77
+fi
 UMEM_OPTIONS="backend=sbrk${UMEM_OPTIONS:+,$UMEM_OPTIONS}" exec "$bin"
