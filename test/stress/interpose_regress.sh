@@ -80,8 +80,8 @@ SCALE=$(find_bin test/stress repro_interpose_free_scaling) || {
 run_case "free() thread scaling (LD_PRELOAD interposer)" "$PRELOAD" "$SCALE"
 
 # Per-call cost relative to the API (P8.3): preload/API >= the arch's bar at
-# t=8 (0.48 x86_64/aarch64, 0.41 illumos x86_64, 0.37 riscv64, 0.15 sparcv9),
-# median of 9
+# t=8 (0.48 x86_64/aarch64, 0.41 illumos x86_64, 0.37 riscv64; sparcv9 has no
+# bar and SKIPs), median of 9
 # alternating pairs, bounded against an API/API null control.
 # Pre-fix (6705310) 0.409 / 0.395 on c7i.2xlarge / c7g.2xlarge; post-fix
 # 0.61 / 0.53.  The bars and their derivation are in the test's header.

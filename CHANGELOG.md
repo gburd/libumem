@@ -107,6 +107,20 @@ test.
   correct build.**  The bar, 0.48, was derived on x86_64 and aarch64; riscv64
   now has its own, calibrated the same way on real hardware (pre-fix library
   0.29-0.31, post-fix 0.40-0.44): 0.37.
+- **sparcv9: `interpose_regress.sh`'s per-call bar failed correct builds.**
+  Calibrated for the first time against the pre-fix library: on
+  UltraSPARC-IIIi the pre-P8.3 interposer scores higher (0.30-0.35) than the
+  current one (0.26-0.29), and byte-identical copies of one build range from
+  0.12 to 0.29, so no bar separates the states and 0.15 failed good builds.
+  The ratio is reported and SKIPs on sparcv9; `repro_interpose_free_scaling`
+  remains the SPARC guard.
+- **`test_fork_ptc_drain` could fail under load, and hid why.**  A churning
+  worker counted as parked before creating its per-thread cache, so a fork
+  could find 6 of 8 to drain (1 in 40 runs on a loaded 2-CPU SPARC); the
+  child's report never reached the log because `_exit()` skipped stdio's
+  flush.  Workers allocate once first and the child flushes: 0 in 60.
+- **`test_first_alloc_race`'s 60 s watchdog** killed a slow but completing
+  run on a loaded 2-CPU SPARC (33-41 s typical); it is 180 s.
 - **x86_64: the first `umem_alloc()` used 392 B more stack** (5528 B, over
   `test_first_alloc_small_stack`'s 5400 B cap).  The span-table coalescing
   below shifted the table with loops gcc turned into `memmove()`, and that

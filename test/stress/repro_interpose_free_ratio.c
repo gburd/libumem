@@ -46,16 +46,16 @@
  * RATIO_MIN may be overridden with UMEM_INTERPOSE_RATIO_MIN.
  *
  * THE BAR is architecture-specific (see the #if below): x86_64/aarch64 use
- * 0.48 (0.41 on illumos x86_64), riscv64 0.37, sparcv9 0.15.  Post-fix
- * medians 0.61 (x86) / 0.53 (arm) / 0.42 (riscv64) / ~0.34 (sparcv9); the
- * x86/arm/riscv64 bar is that arch's post-fix floor minus the null-control
- * spread.  The pre-fix medians 0.409 / 0.395 / 0.30 are below those bars, so
- * the test distinguishes the two states there; it will not
+ * 0.48 (0.41 on illumos x86_64), riscv64 0.37; sparcv9 has none.  Post-fix
+ * medians 0.61 (x86) / 0.53 (arm) / 0.42 (riscv64); each bar is that arch's
+ * post-fix floor minus the null-control spread.  The pre-fix medians 0.409 /
+ * 0.395 / 0.30 are below those bars, so the test distinguishes the two
+ * states there; it will not
  * catch a regression smaller than ~10 %, and it says so here rather than
- * pretending otherwise.  On SPARC the ratio is both lower (ISA) and more
- * load-sensitive under `make check`, so its bar (0.15) is a coarse gross-
- * regression backstop only; the deterministic SPARC regression guard is the
- * mechanism check repro_interpose_free_scaling (no global serialization).
+ * pretending otherwise.  On SPARC the ratio does not separate the two states
+ * at all, so there the test reports it and SKIPs; the SPARC regression guard
+ * is the mechanism check repro_interpose_free_scaling (no global
+ * serialization).
  */
 
 #ifndef _GNU_SOURCE
@@ -81,18 +81,14 @@
  * instruction/cycle cost of the header-validate + PLT overhead the interposer
  * adds, relative to the bare umem_alloc/umem_free API, differs by ISA.
  *   x86_64 / aarch64 (Linux metal): post-fix 0.61 / 0.53, bar 0.48.
- *   sparcv9 (illumos): post-fix median ~0.34, min ~0.24 under steady load, on
- *     UltraSPARC (2026-10-18); null API/API min ~0.85.  SPARC's register-window
- *     calling convention and PLT make the interpose overhead relatively larger,
- *     so the ratio is lower WITHOUT any regression.  It is ALSO more
- *     load-sensitive on this slower hardware: inside `make check` (parallel
- *     tests contending for the same cores) a pair can dip to ~0.20.  Because of
- *     that fragility the sparcv9 bar is set WELL below the post-fix floor, at
- *     0.15 -- its job on SPARC is only to catch a GROSS per-call-cost
- *     regression (a returned global lock drops the t=8 ratio below ~0.10,
- *     half the post-fix value).  The deterministic regression guard on SPARC
- *     is the MECHANISM check, repro_interpose_free_scaling (2.0x t1->t8 = no
- *     global serialization); this ratio test is a coarse backstop there.
+ *   sparcv9 (illumos, UltraSPARC-IIIi): no bar.  Calibrated pre-fix against
+ *     post-fix (2026-11-30), each library through 4 separate file copies,
+ *     interleaved: pre-P8.3 (6705310) 0.30-0.35, post-fix 0.26-0.29, null
+ *     API/API 0.98-1.04.  The pre-fix library scores higher, so no bar
+ *     separates the states.  And the number follows the copy of the library
+ *     file, not its contents: 13 byte-identical copies of one build gave
+ *     0.12-0.16 four times and 0.26-0.29 the rest (physical page placement,
+ *     I suspect).  The previous 0.15 bar failed correct builds that way.
  *   riscv64 (Linux, Spacemit X100, 8 cores): calibrated the way x86/arm were,
  *     pre-fix against post-fix, which they never were here: the same probe
  *     source built against each library, 8 alternating reps (2026-11-28).
@@ -111,7 +107,7 @@
  * Override any of them with UMEM_INTERPOSE_RATIO_MIN.
  */
 #if defined(__sparc) || defined(__sparcv9)
-#define RATIO_MIN	0.15
+#define RATIO_MIN	0.0	/* none: see above */
 #elif defined(__riscv) && (__riscv_xlen == 64)
 #define RATIO_MIN	0.37
 #elif defined(__sun) && defined(__x86_64__)
@@ -246,6 +242,11 @@ main(void)
 	printf("t=%d %d pairs: null API/API median %.3f min %.3f; "
 	    "preload/API median %.3f min %.3f; bar %.2f\n",
 	    NTHREADS, PAIRS, null_med, null_min, med, min, bar);
+	if (bar <= 0.0) {
+		printf("SKIP: no bar separates pre-fix from post-fix on this "
+		    "ISA (see the header); UMEM_INTERPOSE_RATIO_MIN sets one\n");
+		return (77);
+	}
 
 	/*
 	 * QUIET-RIG GATE.  Under `make -j check` on an 8-vCPU box this test's 8
