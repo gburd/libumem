@@ -20,8 +20,10 @@
  * ru_maxrss is NOT a usable fallback on illumos -- it is left 0 there
  * (verified on SunOS 5.11, 2026-10-17).  FreeBSD mounts no /proc by default;
  * there both come from sysctl (kern.proc.pid, kern.proc.vmmap), and before
- * they did test_oversize_vma read RSS as 0 and failed.  Header-only so each
- * test picks it up without a new library object.
+ * they did test_oversize_vma read RSS as 0 and failed.  macOS has neither;
+ * there RSS is task_info(MACH_TASK_BASIC_INFO).resident_size (bytes) and the
+ * mappings are walked with mach_vm_region(), one call per map entry.
+ * Header-only so each test picks it up without a new library object.
  *
  *   pm_rss_kb()     resident set size in KiB, or -1 if unavailable.
  *   pm_vma_count()  number of address-space mappings, or -1 if unavailable.
@@ -43,6 +45,9 @@
 #include <sys/sysctl.h>
 #include <sys/user.h>		/* struct kinfo_proc */
 #include <unistd.h>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
 #endif
 
 static inline long
@@ -80,6 +85,14 @@ pm_rss_kb(void)
 	if (sysctl(mib, 4, &kp, &len, NULL, 0) != 0 || len != sizeof (kp))
 		return (-1);
 	return ((long)kp.ki_rssize * (getpagesize() / 1024));
+#elif defined(__APPLE__)
+	mach_task_basic_info_data_t info;
+	mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
+
+	if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+	    (task_info_t)&info, &n) != KERN_SUCCESS)
+		return (-1);
+	return ((long)(info.resident_size / 1024));
 #else
 	return (-1);
 #endif
@@ -140,6 +153,25 @@ pm_vma_count(void)
 		p += sz;
 	}
 	free(buf);
+	return (n);
+#elif defined(__APPLE__)
+	/* Each call returns the map entry at or above addr; step past it. */
+	mach_vm_address_t addr = 0;
+	mach_vm_size_t size = 0;
+	long n = 0;
+
+	for (;;) {
+		vm_region_basic_info_data_64_t info;
+		mach_msg_type_number_t cnt = VM_REGION_BASIC_INFO_COUNT_64;
+		mach_port_t obj = MACH_PORT_NULL;
+
+		if (mach_vm_region(mach_task_self(), &addr, &size,
+		    VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &cnt,
+		    &obj) != KERN_SUCCESS)
+			break;
+		n++;
+		addr += size;
+	}
 	return (n);
 #else
 	return (-1);
