@@ -138,13 +138,16 @@
 extern int getpcstack(uintptr_t *pcstack, int pcstack_limit, int check_signal);
 
 /*
- * Only the two Linux frame-pointer walks are what P5.9 is about.  Elsewhere
+ * Only the frame-pointer walks are what P5.9 is about: the two Linux ones, and
+ * the aarch64 one, which macOS on Apple silicon compiles too.  Elsewhere
  * getpcstack() is either the Solaris implementation (which has always had real
  * stack bounds) or the backtrace(3)/dummy fallback (no frame walk at all), so
  * there is nothing here to demonstrate and a PASS would be meaningless.
  */
 #if defined(__linux__) && (defined(__x86_64__) || defined(__amd64) || \
     defined(__i386) || defined(__aarch64__) || defined(__arm64__))
+#define	P59_APPLICABLE 1
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
 #define	P59_APPLICABLE 1
 #endif
 
