@@ -32,7 +32,7 @@ stress run, and benchmark runs on EC2 through `scripts/ec2/`. The build/test
 runbook is in `.github/skills/building_and_testing.md`.
 
 ```sh
-export AWS_PROFILE=ants             # verify first; see §2
+export AWS_PROFILE=hound            # verify first; see §2
 ./scripts/ec2/launch.sh    intel-lo@<worker>
 ./scripts/ec2/bootstrap.sh intel-lo@<worker>
 ./scripts/ec2/job.sh       intel-lo@<worker> start <job> <timeout_s> '<cmd>'
@@ -46,12 +46,15 @@ only (`EC2_OS=debian`).
 ## 2. The AWS profile rotates. Verify, never assume
 
 This burner account has rotated repeatedly (`numa` → `beef` → `bene` →
-`hotdog` → `kiwi` → `woof` → `ants`), and profile names have been reused
-across accounts (373102893032 -> 170848442262 -> kiwi/830118047484 ->
-kiwi/505435643998 -> woof/176550300114 -> ants/927725693124 as of 2026-11-25;
-the old account and its boxes are torn down on rotation).  `ants` is SHARED:
-it also runs the maintainer's other projects (pgthr, zstd, davros, the
-solnix OpenIndiana host, and more, in us-east-1/us-east-2/us-west-2).  Stale
+`hotdog` → `kiwi` → `woof` → `ants` → `hound`), and profile names have been
+reused across accounts (373102893032 -> 170848442262 -> kiwi/830118047484 ->
+kiwi/505435643998 -> woof/176550300114 -> ants/927725693124 ->
+hound/820193651660 as of 2026-11-28, expiring 2026-12-04; the old account and
+its boxes are torn down on rotation).  `hound` is SHARED: it also runs the
+maintainer's other projects (libxtc in us-east-2, the whole solnix fleet in
+us-west-2).  The libumem OpenIndiana host is ours, launched in us-west-2 from
+solnix's lx6 OI AMI: first access used that AMI's baked key only to install
+`~/.ssh/libumem-oi-20261128`, and every access since uses the libumem key.  Stale
 profile names (`hotdog`, `kiwi`, `default`, ...) now resolve to whatever
 instance role the HOST runs under (on werk: 492372116879, `werk-instance`),
 which has no business launching libumem boxes -- an identity that answers
@@ -235,7 +238,30 @@ This is ONE working tree with several agents editing it at once. Therefore:
 - If you break the shared build, fix it or report it immediately. Everyone
   else is blocked until you do.
 
-## 10. Current state: v4.3.3
+## 10. Current state: v4.4.0
+
+v4.4.0 (2026-11-30) is the illumos and FreeBSD release.  illumos: every
+thread shared one per-CPU cache (`thr_self() >> 12` is 0 there; now
+`getcpuid()`), the sbrk heap raced libc's own break (now libc's locked
+`_sbrk_grow_aligned()`), `MADV_DONTNEED` kept freed spans readable (now
+`MADV_PURGE`), and the mmap heap stays the default (ADR-0006).  FreeBSD: the
+same span discard is a `MAP_FIXED` zero-fill remap (its advice keeps RSS and
+data), two condvars libthr allocated lazily inside the allocator are
+initialized in the constructor, and the suite builds and passes.  Everywhere:
+the 4.3.3 race fix had let umem_init() deadlock against its own update thread
+(`test_init_update_thread_malloc.sh`), and span-table coalescing lands.  macOS
+builds (PR #12; suite not ported).  Qualified at the tag's commit on
+c7i/c7g Debian 13 (gate_failures=0), FreeBSD 15.1, OpenIndiana x86_64,
+UltraSPARC illumos and RISC-V.  Known, accepted for 4.4.0: `test_norseq.sh`
+fails on riscv64 because umem.c's rseq call sites are compiled for x86_64 and
+aarch64 only, so the hardware-validated RISC-V rseq asm is never called (the
+allocator takes the cc_lock magazine path, correct but not lock-free).
+The sparcv9 interpose-ratio bar is gone: on UltraSPARC the pre-P8.3
+interposer scores higher than the current one, and byte-identical copies of
+one build range 0.12-0.29, so the probe reports and SKIPs there.  Lesson from
+this round: FreeBSD's timeout(1) sends SIGTERM, which a deadlocked process
+ignores (a run hung 40 h); every remote run goes in the background with a
+SIGKILL watchdog and is polled.
 
 v4.3.3 (2026-11-25) fixes `malloc()` returning NULL/ENOMEM (and illumos
 `memalign()` segfaulting) when threads race a process's first allocations
