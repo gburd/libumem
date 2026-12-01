@@ -201,9 +201,12 @@ umem_pal_map_rw(size_t size)
  * page readable, and MADV_FREE_REUSABLE only takes the pages out of the
  * footprint ledger (resident_size and the data stay).  The MAP_FIXED remap
  * dropped all 64 MiB of RSS and the data.  The kernel does not merge the new
- * entry into its neighbours, but each span is already its own entry (it was
- * committed with MAP_FIXED), so remapping a whole span leaves the count
- * unchanged (1,000 freed 136 KiB spans: no new entries).
+ * entry into its neighbours: freeing 1,000 136 KiB oversize spans added no
+ * map entries, but destroying 2,000 caches, whose freed 16 KiB pages sit
+ * inside larger entries, added about 1,600 (MADV_DONTNEED added 2).  macOS
+ * has no limit like Linux's vm.max_map_count (800,000 entries were made
+ * without an error), and the count stays bounded when the heap is reused:
+ * repeated create/destroy rounds alternate between 2,565 and 4,275 entries.
  */
 #if defined(__sun) && defined(MADV_PURGE)
 #define	UMEM_PAL_MADV_DISCARD	MADV_PURGE
