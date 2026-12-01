@@ -64,7 +64,7 @@ run_case() {
 	echo "== $label (expect exit $want) =="
 	if [[ -n $env_assign ]]; then
 		# Not env(1): on macOS it is SIP-protected and drops DYLD_*.
-		# shellcheck disable=SC2086 # env_assign is a word list
+		# shellcheck disable=SC2086,SC2163 # NAME=value words, split
 		out=$(export $env_assign; exec "$BIN" "${ARGS[@]}" 2>&1)
 	else
 		out=$("$BIN" "${ARGS[@]}" 2>&1)

@@ -26,7 +26,8 @@ if [[ ! -x $BENCH ]]; then
 	exit 77
 fi
 export LD_LIBRARY_PATH="$(pwd)/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export DYLD_LIBRARY_PATH="$(pwd)/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+DYLD_LIBRARY_PATH="$(pwd)/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH
 
 # Above 4 x BENCH_MIN_OPS_PER_THREAD so the work floor never fires and the
 # comparison is about the division alone.

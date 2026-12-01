@@ -33,6 +33,7 @@ rc=0
 # Not env(1): on macOS it is SIP-protected and drops DYLD_* from its child.
 run() {
 	local label=$1; shift
+	# shellcheck disable=SC2163 # "$@" is NAME=value words, exported as such
 	(export "$@"; exec "$BIN" "${ARGS[@]}"); local s=$?
 	if [[ $s -eq 77 ]]; then echo "SKIP: $label"
 	elif [[ $s -ne 0 ]]; then echo "FAIL: $label exited $s"; rc=1
