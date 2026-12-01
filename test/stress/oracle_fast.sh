@@ -25,6 +25,7 @@ if [[ ! -x $BIN ]]; then
 fi
 
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 # The control knobs exist to break the run on purpose (oracle_control.sh).
 # If they leak in from the environment this is no longer a clean gate.

@@ -48,6 +48,7 @@ if [[ -z $HELPER ]]; then
 fi
 
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 FAIL=0
 # stat(1) is GNU's `-c` on Linux and the BSDs' `-f` on FreeBSD/macOS.

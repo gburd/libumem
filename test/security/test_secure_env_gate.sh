@@ -56,6 +56,7 @@ if [[ -z $HELPER ]]; then
 fi
 
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 FAIL=0
 pass() { echo "  PASS: $1"; }
