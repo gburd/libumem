@@ -470,6 +470,53 @@ test_multiple_format_specifiers(const MunitParameter params[], void *data)
 	return MUNIT_OK;
 }
 
+/*
+ * Test: the library's own formatter (misc.c umem_fmt_vsnprintf), seen
+ * through umem_printf() with umem_output on and fd 2 on a pipe.  One case per
+ * conversion the library's messages use; an unknown spec is copied through.
+ */
+static MunitResult
+test_printf_conversions(const MunitParameter params[], void *data)
+{
+	static const char want[] =
+	    "s=abc (null) p=0x1234 d=-42 0 2147483647 u=4294967295 "
+	    "x=abcd #x=0xff #x0=0 ld=-9 lu=18446744073709551615 lx=ff "
+	    "llx=123456789abcdef0 #llx=0x10 zu=8 zx=10 09ld=000000042 "
+	    "5d=   -7 05d=-0007 pct=% q=%q tail\n";
+	char got[512];
+	uint_t saved_output = umem_output;
+	int saved_stderr, fds[2];
+	ssize_t n, total = 0;
+
+	(void)params;
+	(void)data;
+
+	munit_assert_int(pipe(fds), ==, 0);
+	saved_stderr = dup(STDERR_FILENO);
+	dup2(fds[1], STDERR_FILENO);
+	close(fds[1]);
+	umem_output = 1;
+
+	umem_printf("s=%s %s p=%p d=%d %d %d u=%u ", "abc", (char *)NULL,
+	    (void *)0x1234, -42, 0, 2147483647, 4294967295U);
+	umem_printf("x=%x #x=%#x #x0=%#x ld=%ld lu=%lu lx=%lx ", 0xabcdU,
+	    0xffU, 0U, -9L, (unsigned long)-1, 0xffUL);
+	umem_printf("llx=%llx #llx=%#llx zu=%zu zx=%zx 09ld=%09ld ",
+	    0x123456789abcdef0ULL, 0x10ULL, (size_t)8, (size_t)16, 42L);
+	umem_printf("5d=%5d 05d=%05d pct=%% q=%q tail\n", -7, -7);
+
+	umem_output = saved_output;
+	dup2(saved_stderr, STDERR_FILENO);
+	close(saved_stderr);
+	while ((n = read(fds[0], got + total, sizeof (got) - 1 - total)) > 0)
+		total += n;
+	close(fds[0]);
+	got[total] = '\0';
+
+	munit_assert_string_equal(got, want);
+	return MUNIT_OK;
+}
+
 /* Test suite definition */
 static MunitTest umem_fail_tests[] = {
 	{"/err_recoverable_no_abort", test_err_recoverable_no_abort, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
@@ -487,6 +534,7 @@ static MunitTest umem_fail_tests[] = {
 	{"/err_recoverable_stacktrace", test_err_recoverable_stacktrace, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 	{"/empty_error_message", test_empty_error_message, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 	{"/multiple_format_specifiers", test_multiple_format_specifiers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+	{"/printf_conversions", test_printf_conversions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 	{NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}
 };
 
