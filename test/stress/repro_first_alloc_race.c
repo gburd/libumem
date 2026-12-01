@@ -52,6 +52,7 @@
 #include <malloc.h>		/* memalign() on glibc */
 #endif
 #include <pthread.h>
+#include "../portable_barrier.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,8 +63,28 @@
 #define	LIVE		1024	/* > 256 bootstrap slots, > 512 libc slots */
 #define	ITERS		20000
 
-/* Not every libc declares it (it is in <stdlib.h> on illumos). */
+/*
+ * Not every libc declares it (it is in <stdlib.h> on illumos), and macOS's
+ * has none: there it comes from the preloaded libumem_malloc only, so look
+ * it up at run time; the libc control arm then uses posix_memalign().
+ */
+#if defined(__APPLE__)
+#include <dlfcn.h>
+static void *
+memalign(size_t align, size_t size)
+{
+	static void *(*fn)(size_t, size_t);
+	void *p;
+
+	if (fn == NULL)
+		fn = (void *(*)(size_t, size_t))dlsym(RTLD_DEFAULT, "memalign");
+	if (fn != NULL)
+		return (fn(align, size));
+	return (posix_memalign(&p, align, size) == 0 ? p : NULL);
+}
+#else
 extern void *memalign(size_t, size_t);
+#endif
 
 static pthread_barrier_t start;
 static int use_align;

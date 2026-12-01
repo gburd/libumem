@@ -167,11 +167,19 @@ typedef struct umem_ptc_mag {
 #define	UMEM_PTC_MAG_HAS_PMAGSIZE	1
 
 /*
- * Default cache line size for alignment. Must match UMEM_CACHE_LINE_SIZE
- * in umem_impl.h (which may be overridden by configure --with-cache-line-size).
+ * Cache line size for alignment: UMEM_CACHE_LINE_SIZE's value (umem_impl.h),
+ * taken from config.h here so a file that includes this header first gets
+ * the library's struct layout.  A fixed 64 failed umem_ptc.c's assertion on
+ * Apple M-series (128-byte lines), and let other includers disagree with
+ * the library about sizeof (umem_ptc_t).
  */
+#include "config.h"
 #ifndef _UMEM_PTC_CACHE_LINE
+#ifdef UMEM_CACHE_LINE_SIZE_CONFIG
+#define _UMEM_PTC_CACHE_LINE UMEM_CACHE_LINE_SIZE_CONFIG
+#else
 #define _UMEM_PTC_CACHE_LINE 64
+#endif
 #endif
 
 /*

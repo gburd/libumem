@@ -28,6 +28,7 @@
  */
 #include "limits.h"
 #include <pthread.h>
+#include "../portable_barrier.h"
 #include <sched.h>
 #include <stdatomic.h>
 

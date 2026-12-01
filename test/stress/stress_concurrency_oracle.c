@@ -102,6 +102,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include "../portable_barrier.h"
 #include <unistd.h>
 #include <getopt.h>
 #include <time.h>

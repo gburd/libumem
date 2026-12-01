@@ -32,7 +32,12 @@
  */
 
 #include <errno.h>
+#include <stddef.h>
+#if defined(__APPLE__)
+extern void *memalign(size_t, size_t);	/* libumem_malloc; libc has none */
+#else
 #include <malloc.h>
+#endif
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>

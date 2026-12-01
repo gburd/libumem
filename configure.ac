@@ -306,6 +306,32 @@ AC_COMPILE_IFELSE(
 
 AC_CHECK_LIB(dl,dlopen)
 
+# shm_open() for prop_palloc: in librt on older glibc, in libc on newer
+# glibc, the BSDs and macOS (which has no librt at all).
+# LIBS is restored so the library itself never gains a librt dependency.
+RT_LIBS=
+umem_save_LIBS="$LIBS"
+AC_SEARCH_LIBS([shm_open], [rt],
+    [test "$ac_cv_search_shm_open" = "none required" || RT_LIBS="$ac_cv_search_shm_open"])
+LIBS="$umem_save_LIBS"
+AC_SUBST([RT_LIBS])
+
+# umem_fork.c references four hooks weakly: the interposer's
+# (libumem_malloc) and the introspection channel's.  ELF links an unresolved
+# weak reference as NULL; Darwin's ld64 refuses it in an executable linked
+# against a static archive (the noinst probe libraries), so name them
+# dynamic_lookup there.  They then resolve to NULL, as on ELF.
+WEAK_HOOK_LDFLAGS=
+case "$UNAME_S" in
+  Darwin*)
+    for umem_sym in umem_interpose_lockup umem_interpose_release \
+        umem_interpose_release_child umem_introspect_fork_child; do
+      WEAK_HOOK_LDFLAGS="$WEAK_HOOK_LDFLAGS -Wl,-U,_$umem_sym"
+    done
+    ;;
+esac
+AC_SUBST([WEAK_HOOK_LDFLAGS])
+
 # Check for elfutils libdw (DWARF debug info for stack traces)
 AC_CHECK_LIB(dw, dwfl_begin, [HAVE_LIBDW=yes], [HAVE_LIBDW=no])
 if test "x$HAVE_LIBDW" = "xyes"; then

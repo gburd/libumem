@@ -199,8 +199,10 @@ test_aligned_alloc_contract(void)
 	 * above -- this is a libumem requirement, not a portable one.
 	 */
 	{
-		void *p3 = aligned_alloc(3, 16);
-		void *p0 = aligned_alloc(0, 16);
+		/* Through a volatile so clang cannot reject 3 at compile time. */
+		volatile size_t bad3 = 3, bad0 = 0;
+		void *p3 = aligned_alloc(bad3, 16);
+		void *p0 = aligned_alloc(bad0, 16);
 
 		if (strict) {
 			CHECK(p3 == NULL,

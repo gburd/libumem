@@ -191,7 +191,7 @@ run_benchmark(const char *name, void *(*thread_func)(void *), void *arg)
 	    ((double)total_time_ns / 1e9);
 
 	printf("\nResults:\n");
-	printf("  Total operations: %lu\n", total_ops);
+	printf("  Total operations: %llu\n", (unsigned long long)total_ops);
 	printf("  Average latency:  %.2f ns/op\n", avg_latency_ns);
 	printf("  Min latency:      %.2f ns/op\n", min_latency_ns);
 	printf("  Max latency:      %.2f ns/op\n", max_latency_ns);

@@ -151,6 +151,16 @@ _sbrk_grow_aligned(size_t min_size, size_t low_align, size_t high_align,
 	low_align = MAX(low_align, ALIGNSZ);
 	high_align = MAX(high_align, ALIGNSZ);
 
+#if defined(__APPLE__)
+	/*
+	 * Deprecated on macOS, where the break is a fixed emulated region of
+	 * a few MiB: sbrk(8 MiB) fails there.  The sbrk heap is opt-in
+	 * (UMEM_OPTIONS=backend=sbrk) and fails cleanly when the region is
+	 * spent, so the calls stay and the warning is silenced here only.
+	 */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
 	mutex_lock(&sbrk_lock);
 
 	old_brk = (uintptr_t)BRKALIGN(sbrk(0));
@@ -170,6 +180,7 @@ _sbrk_grow_aligned(size_t min_size, size_t low_align, size_t high_align,
 #if defined(__APPLE__)
 	/* Darwin's brk() returns a pointer, (void *)-1 on failure. */
 	brk_result = (brk((void *)new_brk) == (void *)-1) ? -1 : 0;
+#pragma clang diagnostic pop
 #else
 	brk_result = brk((void *)new_brk);
 #endif

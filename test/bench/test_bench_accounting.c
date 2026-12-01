@@ -72,6 +72,7 @@
 #include <stdatomic.h>
 #include <unistd.h>
 #include <sys/syscall.h>
+#include <dlfcn.h>
 
 static int failures;
 
@@ -857,7 +858,17 @@ static atomic_ulong clock_calls;
 int clock_gettime(clockid_t id, struct timespec *ts)
 {
 	atomic_fetch_add_explicit(&clock_calls, 1, memory_order_relaxed);
+#ifdef SYS_clock_gettime
 	return ((int)syscall(SYS_clock_gettime, id, ts));
+#else
+	/* macOS: clock_gettime is a libSystem function, not a syscall. */
+	static int (*real)(clockid_t, struct timespec *);
+
+	if (real == NULL)
+		real = (int (*)(clockid_t, struct timespec *))dlsym(RTLD_NEXT,
+		    "clock_gettime");
+	return (real(id, ts));
+#endif
 }
 
 static bench_stats_t

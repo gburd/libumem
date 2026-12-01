@@ -78,7 +78,14 @@ mover(void *arg)
 {
 	(void) arg;
 	while (!stop && npages < NPAGE) {
+#if defined(__APPLE__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
 		char *p = sbrk(PAGE);
+#if defined(__APPLE__)
+#pragma clang diagnostic pop
+#endif
 
 		if (p == (char *)-1)
 			break;

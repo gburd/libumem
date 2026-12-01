@@ -1277,6 +1277,9 @@ test_malloc_memalign_coverage(const MunitParameter params[], void *data)
 {
     (void)params; (void)data;
 
+#if defined(__APPLE__)
+    return MUNIT_SKIP;	/* no libc memalign(); test_main links libumem only */
+#endif
     size_t aligns[] = {16, 32, 64, 128, 256, 512, 1024, 4096};
     for (size_t i = 0; i < sizeof(aligns)/sizeof(aligns[0]); i++) {
         void *p = memalign(aligns[i], 200);

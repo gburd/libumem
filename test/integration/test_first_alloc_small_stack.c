@@ -73,6 +73,20 @@
 #define	pthread_getattr_np(t, a)	\
 	(pthread_attr_init(a) != 0 ? -1 : pthread_attr_get_np((t), (a)))
 #endif
+#if defined(__APPLE__)
+/* macOS: pthread_get_stackaddr_np() is the stack's TOP; build the attr. */
+static int
+umem_test_getattr_np(pthread_t t, pthread_attr_t *a)
+{
+	size_t sz = pthread_get_stacksize_np(t);
+	char *hi = pthread_get_stackaddr_np(t);
+
+	if (pthread_attr_init(a) != 0)
+		return (-1);
+	return (pthread_attr_setstack(a, hi - sz, sz));
+}
+#define	pthread_getattr_np(t, a)	umem_test_getattr_np((t), (a))
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

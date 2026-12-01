@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <sys/resource.h>
 #include <pthread.h>
+#include "../portable_barrier.h"
 #include <math.h>
 #include <stdatomic.h>
 #include <time.h>

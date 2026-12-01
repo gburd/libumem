@@ -372,7 +372,7 @@ test_property_prop_profile_CPPFLAGS = -I$(srcdir)
 
 test_property_prop_palloc_SOURCES = test/property/prop_palloc.c test/qc.c
 test_property_prop_palloc_LDADD = libumem.la
-test_property_prop_palloc_LDFLAGS = -pthread -lm -lrt
+test_property_prop_palloc_LDFLAGS = -pthread -lm $(RT_LIBS)
 test_property_prop_palloc_CPPFLAGS = -I$(srcdir)
 
 test_bench_bench_contention_SOURCES = test/bench/bench_contention.c \
@@ -545,7 +545,7 @@ noinst_PROGRAMS += test/integration/test_ptc_thread_exit_drain_probe
 test_integration_test_ptc_thread_exit_drain_probe_SOURCES = \
 	test/integration/test_ptc_thread_exit_drain.c
 test_integration_test_ptc_thread_exit_drain_probe_LDADD = libumem_ptcprobe.la
-test_integration_test_ptc_thread_exit_drain_probe_LDFLAGS = -pthread
+test_integration_test_ptc_thread_exit_drain_probe_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_ptc_thread_exit_drain_probe_CPPFLAGS = \
 	-I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
@@ -555,7 +555,7 @@ noinst_PROGRAMS += test/integration/test_fork_ptc_drain_probe
 test_integration_test_fork_ptc_drain_probe_SOURCES = \
 	test/integration/test_fork_ptc_drain.c
 test_integration_test_fork_ptc_drain_probe_LDADD = libumem_ptcprobe.la
-test_integration_test_fork_ptc_drain_probe_LDFLAGS = -pthread
+test_integration_test_fork_ptc_drain_probe_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_fork_ptc_drain_probe_CPPFLAGS = \
 	-I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 test_integration_test_fork_mt_load_CPPFLAGS = -I$(srcdir)
@@ -577,6 +577,8 @@ test_stress_repro_ptc_resize_capacity_LDADD = libumem.la
 test_stress_repro_ptc_resize_capacity_LDFLAGS = -pthread
 test_stress_repro_ptc_resize_capacity_CPPFLAGS = -I$(srcdir)
 
+# Programs linked against these static probe archives carry
+# $(WEAK_HOOK_LDFLAGS): see configure.ac (Darwin's ld64 and weak hooks).
 noinst_LTLIBRARIES = libumem_ptcprobe.la
 libumem_ptcprobe_la_SOURCES = $(libumem_la_SOURCES)
 libumem_ptcprobe_la_CPPFLAGS = $(AM_CPPFLAGS) -DUMEM_PTC_RESIZE_PROBE -DUMEM_PTC_TRIM_PROBE
@@ -587,7 +589,7 @@ noinst_PROGRAMS += test/stress/repro_ptc_resize_capacity_probe
 test_stress_repro_ptc_resize_capacity_probe_SOURCES = \
 	test/stress/repro_ptc_resize_capacity.c
 test_stress_repro_ptc_resize_capacity_probe_LDADD = libumem_ptcprobe.la
-test_stress_repro_ptc_resize_capacity_probe_LDFLAGS = -pthread
+test_stress_repro_ptc_resize_capacity_probe_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_stress_repro_ptc_resize_capacity_probe_CPPFLAGS = \
 	-I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
@@ -608,7 +610,7 @@ noinst_PROGRAMS += test/integration/test_ptc_resize_no_loss_probe
 test_integration_test_ptc_resize_no_loss_probe_SOURCES = \
 	test/integration/test_ptc_resize_no_loss.c
 test_integration_test_ptc_resize_no_loss_probe_LDADD = libumem_ptcprobe.la
-test_integration_test_ptc_resize_no_loss_probe_LDFLAGS = -pthread
+test_integration_test_ptc_resize_no_loss_probe_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_ptc_resize_no_loss_probe_CPPFLAGS = \
 	-I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
@@ -637,7 +639,7 @@ noinst_PROGRAMS += test/integration/test_findleaks_rseq_norseqsub
 test_integration_test_findleaks_rseq_norseqsub_SOURCES = \
 	test/integration/test_findleaks_rseq.c
 test_integration_test_findleaks_rseq_norseqsub_LDADD = libumem_norseqsub.la
-test_integration_test_findleaks_rseq_norseqsub_LDFLAGS = -pthread
+test_integration_test_findleaks_rseq_norseqsub_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_findleaks_rseq_norseqsub_CPPFLAGS = \
 	-I$(srcdir) -DUMEM_FINDLEAKS_NO_RSEQ_SUBTRACT
 
@@ -927,7 +929,7 @@ EXTRA_DIST = COPYRIGHT OPENSOLARIS.LICENSE umem.spec Doxyfile \
 	test/install/external_consumer.c \
 	test/qc.c test/qc.h test/munit.c test/munit.h \
 	test/tdigest.c test/tdigest.h \
-	test/portable_meminfo.h \
+	test/portable_meminfo.h test/portable_barrier.h \
 	test/bench/bench_framework.c test/bench/bench_framework.h test/bench/allocators.c \
 	test/bench/test_bench_accounting.c \
 	test/bench/bench_profile_test.c test/bench/expected_profile.txt \
@@ -1227,13 +1229,13 @@ test_integration_test_span_table_coalesce_CPPFLAGS = -I$(srcdir)
 noinst_PROGRAMS += test/integration/test_ptc_footprint
 test_integration_test_ptc_footprint_SOURCES = test/integration/test_ptc_footprint.c
 test_integration_test_ptc_footprint_LDADD = libumem_ptcprobe.la
-test_integration_test_ptc_footprint_LDFLAGS = -pthread
+test_integration_test_ptc_footprint_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_ptc_footprint_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
 noinst_PROGRAMS += test/integration/test_ptc_freeonly_trim
 test_integration_test_ptc_freeonly_trim_SOURCES = test/integration/test_ptc_freeonly_trim.c
 test_integration_test_ptc_freeonly_trim_LDADD = libumem_ptcprobe.la
-test_integration_test_ptc_freeonly_trim_LDFLAGS = -pthread
+test_integration_test_ptc_freeonly_trim_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_ptc_freeonly_trim_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_TRIM_PROBE
 
 # P8.6: the per-thread magazines behind the PTC bins must hold objects.  The
@@ -1242,6 +1244,7 @@ test_integration_test_ptc_freeonly_trim_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_TRIM_P
 noinst_PROGRAMS += test/integration/test_ptc_mag_primed
 test_integration_test_ptc_mag_primed_SOURCES = test/integration/test_ptc_mag_primed.c
 test_integration_test_ptc_mag_primed_LDADD = libumem_ptcprobe.la
+test_integration_test_ptc_mag_primed_LDFLAGS = $(WEAK_HOOK_LDFLAGS)
 test_integration_test_ptc_mag_primed_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
 # P8.5: a depot steal scan must not lock a stripe whose list is empty.  The
@@ -1249,7 +1252,7 @@ test_integration_test_ptc_mag_primed_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_RESIZE_PR
 noinst_PROGRAMS += test/integration/test_depot_empty_scan
 test_integration_test_depot_empty_scan_SOURCES = test/integration/test_depot_empty_scan.c
 test_integration_test_depot_empty_scan_LDADD = libumem_ptcprobe.la
-test_integration_test_depot_empty_scan_LDFLAGS = -pthread
+test_integration_test_depot_empty_scan_LDFLAGS = -pthread $(WEAK_HOOK_LDFLAGS)
 test_integration_test_depot_empty_scan_CPPFLAGS = -I$(srcdir) -DUMEM_PTC_RESIZE_PROBE
 
 # Bare alloc-N-then-free-N loop for t=1 questions (bench_main's own histogram

@@ -42,6 +42,7 @@
 #define _GNU_SOURCE
 #endif
 #include <pthread.h>
+#include "../portable_barrier.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

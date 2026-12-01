@@ -133,7 +133,7 @@ alloc_adjacent_pair(umem_cache_t *cp, void **first, void **second)
  * inside the user buffer.
  */
 static umem_cache_t *
-make_victim_cache(const char *name)
+make_victim_cache(char *name)
 {
 	umem_cache_t *cp = umem_cache_create(name, BUFSIZE, 0,
 	    NULL, NULL, NULL, NULL, NULL, UMC_NOMAGAZINE);
