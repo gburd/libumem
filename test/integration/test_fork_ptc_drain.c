@@ -109,6 +109,10 @@ worker_churn(void *arg)
 	int i;
 
 	(void) arg;
+	/* Own a registered PTC before counting as parked, as worker_park does. */
+	held[0] = umem_alloc(OBJ, UMEM_DEFAULT);
+	if (held[0] != NULL)
+		umem_free(held[0], OBJ);
 	atomic_fetch_add(&parked, 1);
 	while (atomic_load(&keep_running)) {
 		for (i = 0; i < 64; i++)
@@ -138,6 +142,7 @@ run_arm(const char *label, void *(*fn)(void *), int expect_no_leaked)
 	if (fn == worker_churn)
 		usleep(20000);	/* let them get into their loops */
 
+	(void) fflush(stdout);	/* the child must not repeat buffered output */
 	pid = fork();
 	if (pid < 0) {
 		perror("fork");
@@ -186,6 +191,7 @@ run_arm(const char *label, void *(*fn)(void *), int expect_no_leaked)
 				umem_free(p, OBJ);
 			}
 		}
+		(void) fflush(stdout);	/* _exit() does not; make check logs a file */
 		_exit(rc);
 	}
 
