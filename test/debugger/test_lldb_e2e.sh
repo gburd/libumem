@@ -27,6 +27,18 @@ if [[ ! -x $ROOT/test/test_inspect_live ]]; then
 	echo "FAIL: test/test_inspect_live not built"
 	exit 1
 fi
+# Same probe as tool_common.sh's skip_unless_lldb_attach: macOS refuses a
+# debugger in a session with no user to authorize it unless DevToolsSecurity
+# is enabled, which is the host's configuration, not a finding.
+sleep 30 & probe_pid=$!
+probe=$(timeout 30 lldb --batch -p "$probe_pid" -o 'process detach' 2>&1) || true
+kill -9 "$probe_pid" 2>/dev/null || true
+wait "$probe_pid" 2>/dev/null || true
+if printf '%s' "$probe" | grep -qiE 'cannot get permission|attach failed'; then
+	echo "SKIP: lldb cannot attach here (permission)"
+	printf '%s\n' "$probe" | grep -iE 'error' | sed 's/^/  lldb: /' | head -2
+	exit 77
+fi
 
 PIDFILE=$(mktemp)
 LOGFILE=$(mktemp)
