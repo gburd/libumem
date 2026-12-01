@@ -123,6 +123,13 @@ test.
   could find 6 of 8 to drain (1 in 40 runs on a loaded 2-CPU SPARC); the
   child's report never reached the log because `_exit()` skipped stdio's
   flush.  Workers allocate once first and the child flushes: 0 in 60.
+- **`test_cpu_hint_spread` failed correct code 1 in 200 runs under load**
+  (x86_64, rseq on).  It judged the CPU hint by each CPU cache's `cc_alloc`,
+  but the rseq slow path refills its per-CPU slot from the depot without
+  `cc_lock`, so a worker on the right cache can leave `cc_alloc` at 0.  The
+  test now checks each pinned worker's hint directly: 400 of 400 loaded
+  runs pass, and the pre-fix illumos library still fails 3 of 3 (every hint
+  0).
 - **`test_first_alloc_race`'s 60 s watchdog** killed a slow but completing
   run on a loaded 2-CPU SPARC (33-41 s typical); it is 180 s.
 - **x86_64: the first `umem_alloc()` used 392 B more stack** (5528 B, over

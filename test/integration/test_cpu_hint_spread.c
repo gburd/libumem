@@ -28,21 +28,22 @@
  * whose every operation reaches the per-CPU magazine layer.
  *
  * Each worker first pins itself to one CPU of the process's allowed set
- * (worker i -> allowed[i % n]), THEN makes its first allocation, so the hint
- * it caches is read on that CPU and every later re-read (magazine reload)
- * sees the same CPU.  Afterwards, for each worker, read cc_alloc of the
- * per-CPU cache its CPU maps to (cpu & cache_cpu_mask).
+ * (worker i -> allowed[i % n]), THEN makes its allocations, so the hint it
+ * caches is read on that CPU and every later re-read (magazine reload) sees
+ * the same CPU.  Afterwards each worker reads the hint the allocator would
+ * use next (get_cached_cpu_hint(), the function behind CPU_CACHED()).
  *
- *   PASS: every pinned worker's cache has cc_alloc != 0 -- the cache
- *         follows the CPU the thread runs on.  With rseq on, the per-CPU
- *         rseq slot serves most operations and cc_alloc counts only its
- *         refills from the magazine layer, so a worker's count can be as low
- *         as 2 (r8hint, 80 runs); it is never 0 because the slot starts
- *         empty and its first refill goes through the hint.
- *   FAIL: some worker's cache is empty.  Pre-fix, pinned: 1-5 caches used,
- *         3-7 of the 8 empty, 80/80 FAIL idle and loaded, both arches.  The
- *         old half bar (>= 4) would have passed the pre-fix runs that used
- *         4 or 5 (4 of 80); an exact bar does not.
+ *   PASS: every worker's hint selects its own CPU's cache (hint & mask ==
+ *         cpu & mask).
+ *   FAIL: some worker's hint selects another CPU's cache.  Pre-fix on
+ *         illumos every hint is 0.
+ *
+ * The per-CPU cc_alloc counts are printed but are not the verdict.  They
+ * were, and with rseq on that failed 1 in 200 runs of correct code under
+ * load: the rseq slow path refills cache_rseq[cpu] from the depot without
+ * taking cc_lock, so a worker can be served entirely by its CPU's rseq slot
+ * and leave cc_alloc at 0 with a correct hint.  (Pre-fix, pinned, cc_alloc
+ * left 3-7 of the 8 caches empty, 80/80 runs, both arches.)
  *   SKIP: fewer than 2 allowed CPUs, fewer than 2 distinct caches to map
  *         to, pinning refused (restricted cpuset), or no affinity API.
  *
@@ -89,6 +90,7 @@
 struct wk {
 	int	cpu;	/* CPU this worker pins itself to */
 	int	ran_on;	/* sched_getcpu() after pinning, for the log */
+	int	hint;	/* get_cached_cpu_hint() after the allocations */
 	int	err;	/* pin_self() result */
 };
 
@@ -176,6 +178,7 @@ worker(void *arg)
 			return ((void *)1);
 		umem_free(p, OBJ);
 	}
+	w->hint = get_cached_cpu_hint();
 	return (NULL);
 }
 
@@ -190,7 +193,7 @@ main(void)
 	struct wk w[NTHREADS];
 	int allowed[MAXCPU];
 	umem_cache_t *cp;
-	unsigned c, ncaches, used = 0, empty = 0, expect = 0;
+	unsigned c, ncaches, used = 0, empty = 0, expect = 0, wrong = 0;
 	unsigned char want[MAXCPU] = { 0 };
 	int i, n;
 	void *warm;
@@ -209,6 +212,7 @@ main(void)
 	for (i = 0; i < NTHREADS; i++) {
 		w[i].cpu = allowed[i % (n > 0 ? n : 1)];
 		w[i].ran_on = -1;
+		w[i].hint = -1;
 		w[i].err = 0;
 		if (!want[w[i].cpu & cp->cache_cpu_mask]++)
 			expect++;
@@ -234,9 +238,13 @@ main(void)
 
 	printf("cache=%s  per-cpu caches=%u  threads=%d  allowed cpus=%d\n",
 	    cp->cache_name, ncaches, NTHREADS, n);
-	printf("pinned (cpu/ran_on):");
-	for (i = 0; i < NTHREADS; i++)
-		printf(" %d/%d", w[i].cpu, w[i].ran_on);
+	printf("pinned (cpu/ran_on/hint):");
+	for (i = 0; i < NTHREADS; i++) {
+		printf(" %d/%d/%d", w[i].cpu, w[i].ran_on, w[i].hint);
+		if ((w[i].hint & cp->cache_cpu_mask) !=
+		    (w[i].cpu & cp->cache_cpu_mask))
+			wrong++;
+	}
 	printf("\ncc_alloc:");
 	for (c = 0; c < ncaches; c++) {
 		umem_cpu_cache_t *cc = (umem_cpu_cache_t *)
@@ -250,15 +258,15 @@ main(void)
 	printf("\ndistinct per-cpu caches used: %u; pinned workers map to %u, "
 	    "%u of those empty\n", used, expect, empty);
 
-	if (empty != 0) {
-		printf("RESULT: FAIL (%u of the %u caches the pinned workers run "
-		    "on were never used: the CPU hint does not follow the CPU -- "
-		    "magazine-layer operations collapse onto %u cc_lock(s))\n",
-		    empty, expect, used);
+	if (wrong != 0) {
+		printf("RESULT: FAIL (%u of %d pinned workers' CPU hints select "
+		    "another CPU's cache: the hint does not follow the CPU -- "
+		    "magazine-layer operations collapse onto shared cc_locks)\n",
+		    wrong, NTHREADS);
 		return (1);
 	}
-	printf("RESULT: PASS (every pinned worker used its own CPU's cache; "
-	    "%u caches)\n", used);
+	printf("RESULT: PASS (every pinned worker's hint selects its own CPU's "
+	    "cache; %u of %u caches reached under cc_lock)\n", used, expect);
 	return (0);
 #endif
 }
