@@ -22,7 +22,8 @@
  *
  * WHAT THIS TESTS, exactly.  Two oracles, both exact; no timing threshold.
  *
- *   1. sizeof (umem_ptc_t) <= 24 KB.  The struct is the footprint the
+ *   1. sizeof (umem_ptc_t) <= 24 KB at 64-byte cache lines (STRUCT_MAX
+ *      scales the bin records with the line).  The struct is the footprint the
  *      allocator adds per thread; this bounds the slot pool at its PACKED
  *      size (pre-fix 30.9 KB, with 28 x 128 slots regardless of capacity).
  *      The limit was 12 KB when the bin capacities were also halved; the
@@ -64,7 +65,12 @@
 
 #define NTHREADS	1000
 #define PER_THREAD	1000
-#define STRUCT_MAX	(24 * 1024)
+/*
+ * Each of the PTC_NBINS bin records has a cache line to itself by design
+ * (umem_ptc.h), so a longer line grows the struct by PTC_NBINS x (line - 64)
+ * with the slot pool unchanged: 26,624 B on Apple M-series (128-byte lines).
+ */
+#define STRUCT_MAX	(24 * 1024 + PTC_NBINS * (_UMEM_PTC_CACHE_LINE - 64))
 
 static pthread_barrier_t ready, go;
 
