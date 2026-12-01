@@ -25,19 +25,26 @@ BIN="$ROOT/test/integration/.libs/test_first_alloc_small_stack"
 [[ -x $BIN ]] || BIN="$ROOT/test/integration/test_first_alloc_small_stack"
 [[ -x $BIN ]] || { echo "FAIL: test_first_alloc_small_stack not built"; exit 1; }
 PRELOAD="$ROOT/.libs/libumem_malloc.so"
-[[ -f $PRELOAD ]] || { echo "FAIL: $PRELOAD not built"; exit 1; }
+DARWIN=0; [[ $(uname -s) == Darwin ]] && DARWIN=1
+(( DARWIN )) || [[ -f $PRELOAD ]] || { echo "FAIL: $PRELOAD not built"; exit 1; }
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 rc=0
+# Not env(1): on macOS it is SIP-protected and drops DYLD_* from its child.
 run() {
 	local label=$1; shift
-	env "$@" "$BIN" "${ARGS[@]}"; local s=$?
+	(export "$@"; exec "$BIN" "${ARGS[@]}"); local s=$?
 	if [[ $s -eq 77 ]]; then echo "SKIP: $label"
 	elif [[ $s -ne 0 ]]; then echo "FAIL: $label exited $s"; rc=1
 	fi
 }
 ARGS=(api);    run "umem_alloc API"            X_=1
 ARGS=(malloc); run "glibc malloc (control)"    X_=1
-ARGS=(malloc); run "libumem_malloc.so preload" LD_PRELOAD="$PRELOAD"
+if (( DARWIN )); then
+	echo "SKIP: libumem_malloc.so preload (no LD_PRELOAD drop-in on macOS)"
+else
+	ARGS=(malloc); run "libumem_malloc.so preload" LD_PRELOAD="$PRELOAD"
+fi
 ARGS=(api);    run "umem_alloc API, bad UMEM_OPTIONS item" \
 	UMEM_OPTIONS=first_alloc_small_stack_bogus_item
 ARGS=(malloc 4096); run "glibc malloc, 4 KiB budget (control)" X_=1
