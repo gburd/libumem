@@ -51,9 +51,10 @@ export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 FAIL=0
-# stat(1) is GNU's `-c` on Linux and the BSDs' `-f` on FreeBSD/macOS.
-fsize() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null; }
-fmode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1" 2>/dev/null; }
+# stat(1) is GNU's `-c` on Linux and the BSDs' `-f` on FreeBSD/macOS;
+# illumos's has neither unless GNU coreutils is first on PATH, so perl.
+fsize() { perl -e 'print ((stat shift)[7])' "$1"; }
+fmode() { perl -e 'printf "%o", (stat shift)[2] & 07777' "$1"; }
 
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; FAIL=1; }

@@ -149,6 +149,25 @@ main(void)
 	printf("SKIP: limits calibrated for Linux; FreeBSD ASLR scatters the "
 	    "heap's reservations, and it has no vm.max_map_count\n");
 	return (77);
+#elif defined(__sun) || defined(__illumos__)
+	/*
+	 * Before 4.4.1 this test read /proc/self/maps, which illumos does not
+	 * have, and passed vacuously.  Counting /proc/self/map, the VMA arm
+	 * reads 276 entries left by 2,000 destroys on OpenIndiana x86 (16
+	 * CPUs) at 4.4.0 and at 4.4.1 alike, each a small RW heap mapping, and
+	 * 60 on a 2-CPU UltraSPARC; UMEM_OPTIONS=backend=sbrk leaves 0.
+	 * illumos has no vm.max_map_count for them to exhaust, so the arm's
+	 * limit guards nothing there.  The footprint arm still applies.
+	 */
+	if (per_cache_bytes > footprint_max) {
+		printf("FAIL: %ld bytes per cache exceeds %ld -- per-CPU arrays "
+		    "are page-rounded mmaps again\n", per_cache_bytes,
+		    footprint_max);
+		return (1);
+	}
+	printf("SKIP: footprint passes; the VMA limit is calibrated for "
+	    "Linux's vm.max_map_count, which illumos does not have\n");
+	return (77);
 #endif
 	if (per_cache_bytes > footprint_max) {
 		printf("FAIL: %ld bytes per cache exceeds %ld -- per-CPU arrays "
