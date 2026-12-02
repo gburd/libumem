@@ -5,6 +5,87 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [4.4.1] - 2026-12-02
+
+The macOS release: the test suite builds and passes there for the first
+time, and porting it found three library defects (one on every platform,
+two on macOS).  Also fixes 4.4.0's Known illumos `memalign()` slowness,
+which was not illumos-specific.  Patch release: ABI unchanged (soname
+libumem.so.2, libumem_malloc.so.1), no public header changed, no new
+exported symbol.
+
+### Fixed
+
+- **Growing the mmap heap walked every span it already had.**  Each growth
+  adds a reservation to the top-level arena with `_vmem_extend_alloc()`,
+  and two searches of its sorted span list (plus a debug-build ASSERT) ran
+  from the highest span down; the kernel rarely maps the next reservation
+  beside the last, so every growth walked the whole list and N held
+  oversize or `memalign()` allocations cost O(N^2).  A range beyond either
+  end of the list now tests that end span directly.  `memalign(64, 32 KiB)`
+  held 6,000 deep: FreeBSD 124 -> 7.1 us per call over the last 1,000,
+  UltraSPARC 3,318 -> 154 us (illumos libumem: 92 us).  This was 4.4.0's
+  Known "illumos: memalign() of 8-32 KiB is slow on the default mmap heap";
+  every platform's mmap heap had it.  Regression `test_heap_grow_walk`
+  (span-walk steps per growth: 5,267 -> 1.1 on FreeBSD, 6,011 -> 0 on
+  UltraSPARC).
+- **A signal handler's `free()` of a bad pointer could crash the process
+  (macOS).**  The library formatted its error messages with libc's
+  `vsnprintf()`, which on macOS takes the locale lock; a refused `free()`
+  in a handler that interrupted another refused `free()` aborted on that
+  lock (`test_errlog_signal`: killed in 10 of 10 runs).  The library now
+  formats with its own async-signal-safe formatter on every platform,
+  covering exactly the conversions its messages use.  glibc's `vsnprintf()`
+  takes no lock for those conversions, so Linux is not known to have been
+  affected (inferred, not shown).
+- **macOS: freed heap spans kept their memory and their contents.**  As on
+  FreeBSD, no `madvise()` advice on macOS drops RSS or data
+  (`MADV_DONTNEED`, `MADV_FREE`, `MADV_FREE_REUSABLE` and
+  `msync(MS_KILLPAGES)` all measured); spans are discarded with a
+  `MAP_FIXED` zero-fill remap (`test_oversize_vma`: 0 -> 140 MB returned).
+  The remap leaves more map entries after cache destruction (4,183 against
+  2,585 for 2,000 destroys), which macOS does not limit; kept (maintainer
+  decision).
+- **macOS arm64: the audit stack walk had no real stack bounds (P5.9).**
+  Attacker position D: a stack overflow that corrupts a saved frame pointer
+  in a process running `UMEM_DEBUG=audit` crashed the walk (SIGBUS/SIGSEGV,
+  3 of 3).  The bounds now come from `pthread_get_stackaddr_np()` and
+  `pthread_get_stacksize_np()`, which neither allocate nor lock for the
+  calling thread.  `test_stack_bounds` runs on macOS.
+- **macOS: the per-thread cache's layout ignored the 128-byte cache line.**
+  `umem_ptc.h` fixed the line at 64 bytes while configure detects 128 on
+  Apple M-series, which failed a static assertion in the library build; the
+  header now takes configure's value.
+- **macOS: the test suite did not build or pass.**  `make check` on an EC2
+  mac2-m1ultra.metal (macOS 26.7.3): 79 total, 48 PASS, 31 SKIP, 0 FAIL.
+  Barrier, stack-bounds, RSS and map-count shims; `DYLD_LIBRARY_PATH`
+  beside `LD_LIBRARY_PATH`; the bench clock and RSS readings.  Every SKIP
+  prints a checked reason: the `LD_PRELOAD` drop-in tests (an inserted
+  `libumem_malloc.dylib` does not rebind other images' `malloc` under the
+  two-level namespace), lldb attach (needs an authorized user, which ssh
+  does not give), the sbrk heap (macOS emulates a 4 MiB break), rseq, CPU
+  affinity, and two Linux-calibrated footprint limits.
+- Several tests passed vacuously where `/proc` is missing (RSS read as 0, a
+  map count of -1): `test_reclaim_returns`, `test_cache_footprint`,
+  `test_fork_child_reclaim` and `test_findleaks_rseq` now measure, or SKIP
+  with the reason.
+
+### Known
+
+- **The rseq per-CPU layer is slower than the cc_lock layer for single
+  allocations above the per-thread cache** (16-64 KiB, one at a time):
+  0.30x on x86_64 and 0.43x on aarch64 of `UMEM_OPTIONS=norseq`, from each
+  slot refill pulling a magazine through the depot's stripe scan.  Batched
+  work at those sizes is at par or faster.  Present since P8.5b (3.x).
+  `docs/results/r12/2026-12-01-riscv-rseq-wired.log`.
+- **riscv64: `test_norseq.sh` fails**, as in 4.4.0.  Calling the riscv64
+  rseq fast paths was implemented and validated under the signal storms,
+  then reverted: it copies the cost above to riscv64 (0.44x at 16 KiB).
+- macOS: no `LD_PRELOAD`-style drop-in replacement of `malloc`; link
+  `-lumem_malloc` instead.  The P5.4 freelist link cookie on macOS and
+  FreeBSD is derived from an ASLR address and the pid, not from
+  `AT_RANDOM`, which only Linux has; `arc4random_buf()` would fix it.
+
 ## [4.4.0] - 2026-11-30
 
 illumos and FreeBSD release: four defects in the illumos port, three in the
@@ -165,7 +246,8 @@ test.
 - **illumos: `memalign()` of 8-32 KiB is slow on the default mmap heap**:
   33 us per call against 6.3 us for illumos libumem (UltraSPARC, under
   `LD_PRELOAD`); `backend=sbrk` gives 3.6 us.  Present in 4.3.3 as well.  Not
-  diagnosed.
+  diagnosed.  (Fixed in 4.4.1: the heap-growth span walk, on every
+  platform.)
 - **riscv64: `test_norseq.sh` fails** (accepted for this release).  rseq
   registers and its RISC-V assembly is built and hardware-validated, but the
   allocator's C call sites into the rseq per-CPU layer are compiled only for
