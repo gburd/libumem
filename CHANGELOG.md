@@ -89,6 +89,16 @@ exported symbol.
 - **riscv64: `test_norseq.sh` fails**, as in 4.4.0.  Calling the riscv64
   rseq fast paths was implemented and validated under the signal storms,
   then reverted: it copies the cost above to riscv64 (0.44x at 16 KiB).
+- **UltraSPARC: `test_bench_accounting`'s interval-timing checks can fail
+  inside a loaded `make check`** (benchmark harness, not the library): an
+  interval measured 0.43-0.62 s against the 0.3 s asked (bounds 0.4 and
+  0.6 s), 1 of 12 runs under a parallel rebuild and 0 of 12 alone, on the
+  2-CPU host.  4.4.1 was qualified with one such failure there.
+- **RISC-V was not qualified for 4.4.1**: the lixr host was offline for
+  the release window (maintainer decision to ship without it).  4.4.1
+  changes no riscv64-specific code; what it changes for every platform (the
+  message formatter, the heap-growth walk) the six other platforms passed.
+  riscv64 last passed at 62390b5 (4.4.0).
 - macOS: no `LD_PRELOAD`-style drop-in replacement of `malloc`; link
   `-lumem_malloc` instead.  The P5.4 freelist link cookie on macOS and
   FreeBSD is derived from an ASLR address and the pid, not from
