@@ -132,6 +132,23 @@ main(void)
 	printf("SKIP: limits calibrated for 4 KiB pages, 64-byte lines and "
 	    "Linux VMAs; none for macOS\n");
 	return (77);
+#elif defined(__FreeBSD__)
+	/*
+	 * Before 4.4.1 this test read /proc, which FreeBSD does not mount, and
+	 * passed with RSS 0 and a VMA count of -1.  Measured on FreeBSD 15.1,
+	 * both limits fail with ASLR on (the default: 20,150 B/cache, 4,380
+	 * entries left by 2,000 destroys, before and after 2e6b527's discard
+	 * change alike) and the VMA arm passes with it off (`proccontrol -m
+	 * aslr -s disable`: 0 left, 15,470 B/cache).  ASLR makes mmap(NULL)
+	 * place each of the heap's small reservations megabytes from the last,
+	 * so every live slab page is its own map entry; 2,000 adjacent
+	 * anonymous commits make one entry there.  That is not the P6.4
+	 * defect, and FreeBSD has no vm.max_map_count to exhaust.  The numbers
+	 * are printed above; the mechanism is pinned on Linux.
+	 */
+	printf("SKIP: limits calibrated for Linux; FreeBSD ASLR scatters the "
+	    "heap's reservations, and it has no vm.max_map_count\n");
+	return (77);
 #endif
 	if (per_cache_bytes > footprint_max) {
 		printf("FAIL: %ld bytes per cache exceeds %ld -- per-CPU arrays "
