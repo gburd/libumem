@@ -793,13 +793,19 @@ vmem_span_create(vmem_t *vmp, void *vaddr, size_t size, uint8_t import)
 		 * generally at higher addresses.
 		 */
 		kend = &vmp->vm_seg0;
-		for (kprev = kend->vs_kprev; kprev != kend;
-		    kprev = kprev->vs_kprev) {
-			vmp->vm_kstat.vk_contains_search++;
-			if (!kprev->vs_import && (kprev->vs_end - 1) < start)
-				break;
+		knext = kend->vs_knext;
+		/* Below every span (mmap growth): it goes first; no walk. */
+		if (knext == kend || knext->vs_import ||
+		    knext->vs_start < end) {
+			for (kprev = kend->vs_kprev; kprev != kend;
+			    kprev = kprev->vs_kprev) {
+				vmp->vm_kstat.vk_contains_search++;
+				if (!kprev->vs_import &&
+				    (kprev->vs_end - 1) < start)
+					break;
+			}
+			knext = kprev->vs_knext;
 		}
-		knext = kprev->vs_knext;
 	}
 
 	ASSERT(MUTEX_HELD(&vmp->vm_lock));
@@ -1551,6 +1557,18 @@ vmem_contains(vmem_t *vmp, void *vaddr, size_t size)
 
 	(void) mutex_lock(&vmp->vm_lock);
 	vmp->vm_kstat.vk_contains++;
+	/*
+	 * An arena with no source keeps its spans sorted by address, so a
+	 * range outside [lowest start, highest end) is in none of them.  That
+	 * is every call from _vmem_extend_alloc()'s ASSERT on a growing heap,
+	 * which otherwise walked every span per growth in a debug build.
+	 */
+	if (vmp->vm_source_alloc == NULL && seg0->vs_knext != seg0 &&
+	    (end <= seg0->vs_knext->vs_start ||
+	    start >= seg0->vs_kprev->vs_end)) {
+		(void) mutex_unlock(&vmp->vm_lock);
+		return (0);
+	}
 	for (vsp = seg0->vs_knext; vsp != seg0; vsp = vsp->vs_knext) {
 		vmp->vm_kstat.vk_contains_search++;
 		ASSERT(vsp->vs_type == VMEM_SPAN);
@@ -1610,12 +1628,31 @@ vmem_extend_unlocked(vmem_t *vmp, uintptr_t addr, uintptr_t endaddr)
 	ASSERT(MUTEX_HELD(&vmp->vm_lock));
 
 	/*
+	 * The spans are sorted by address (vmem_span_create()), so a range
+	 * beyond either end of them can only touch the span at that end: test
+	 * it directly.  The search below finds an adjacent growth at once (the
+	 * sbrk heap), but an mmap heap's reservations are rarely adjacent, and
+	 * for those it walked every span on every growth: memalign() x 6,000 of
+	 * 32 KiB went from 12 to 123 us per call (FreeBSD), and illumos and
+	 * Linux map each new reservation below the last.
+	 *
 	 * the second "if" clause below relies on the direction of this search
 	 */
-	for (span = end->vs_kprev; span != end; span = span->vs_kprev) {
-		vmp->vm_kstat.vk_contains_search++;
-		if (span->vs_end == addr || span->vs_start == endaddr)
-			break;
+	if (end->vs_knext != end && endaddr <= end->vs_knext->vs_start) {
+		span = end->vs_knext;
+		if (span->vs_start != endaddr)
+			span = end;
+	} else if (end->vs_kprev != end && addr >= end->vs_kprev->vs_end) {
+		span = end->vs_kprev;
+		if (span->vs_end != addr)
+			span = end;
+	} else {
+		for (span = end->vs_kprev; span != end;
+		    span = span->vs_kprev) {
+			vmp->vm_kstat.vk_contains_search++;
+			if (span->vs_end == addr || span->vs_start == endaddr)
+				break;
+		}
 	}
 
 	if (span == end)
