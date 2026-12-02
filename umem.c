@@ -3309,7 +3309,7 @@ umem_ptc_mag_flush_all(umem_ptc_t *ptc)
 }
 
 #ifdef UMEM_RSEQ_AVAILABLE
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 /*
  * ARMED rseq reload (P8.5b).  See docs/results/2026-09-09-rseq-reload-
  * asm-design.md for the design and 2026-09-09-rseq-reload-analysis-v2.md
@@ -3458,7 +3458,7 @@ umem_rseq_free_slowpath(umem_cache_t *cp, int cpu_id)
 	umem_depot_free(cp, &cp->cache_empty, emp);	/* never published */
 	return (0);
 }
-#endif /* UMEM_RSEQ_ASM_ARCH */
+#endif /* __x86_64__ || __aarch64__ */
 
 /*
  * P8.5b-arch: serve a single buffer through the armed rseq per-CPU layer.
@@ -3477,7 +3477,7 @@ umem_rseq_free_slowpath(umem_cache_t *cp, int cpu_id)
 static void *
 umem_rseq_ptc_alloc(umem_cache_t *cp)
 {
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 	int cpu;
 	umem_rseq_cache_t *rc;
 	void *buf;
@@ -3513,7 +3513,7 @@ umem_rseq_ptc_alloc(umem_cache_t *cp)
 static int
 umem_rseq_ptc_free(umem_cache_t *cp, void *buf)
 {
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 	int cpu;
 	umem_rseq_cache_t *rc;
 
@@ -3736,7 +3736,7 @@ umem_depot_ws_reap(umem_cache_t *cp)
  * These are implemented in umem_rseq_x86_64.S (or equivalent).
  */
 #ifdef UMEM_RSEQ_AVAILABLE
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 extern void *umem_rseq_alloc_fastpath(umem_rseq_cache_t *cache,
     int cpu_id);
 extern int umem_rseq_free_fastpath(umem_rseq_cache_t *cache,
@@ -3818,7 +3818,7 @@ retry:
 			int cpu = (int)*umem_rseq_cpu_idp;
 			if (cpu >= 0 && cpu < umem_rseq_get_ncpus()) {
 				umem_rseq_cache_t *rc = &cp->cache_rseq[cpu];
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 				if (umem_rseq_asm_safe) {
 					UMEM_RSEQ_DBG_INC(umem_dbg_rseq_enter);
 					buf = umem_rseq_alloc_fastpath(rc, cpu);
@@ -4121,7 +4121,7 @@ _umem_cache_free(umem_cache_t *cp, void *buf)
 			int cpu = (int)*umem_rseq_cpu_idp;
 			if (cpu >= 0 && cpu < umem_rseq_get_ncpus()) {
 				umem_rseq_cache_t *rc = &cp->cache_rseq[cpu];
-#if UMEM_RSEQ_ASM_ARCH
+#if defined(__x86_64__) || defined(__aarch64__)
 				if (umem_rseq_asm_safe) {
 					if (umem_rseq_free_fastpath(rc, buf,
 					    cpu) == 0)

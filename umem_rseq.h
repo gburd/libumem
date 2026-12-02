@@ -39,18 +39,6 @@
 #endif
 #endif
 
-/*
- * The architectures with rseq critical sections in aal/umem_rseq_<arch>.S
- * (alloc/free fast paths, reload detach/attach).  umem.c calls into them
- * only where this is 1; elsewhere the per-CPU layer is the cc_lock path.
- */
-#if defined(__x86_64__) || defined(__aarch64__) || \
-    (defined(__riscv) && __riscv_xlen == 64)
-#define	UMEM_RSEQ_ASM_ARCH	1
-#else
-#define	UMEM_RSEQ_ASM_ARCH	0
-#endif
-
 #ifdef UMEM_RSEQ_AVAILABLE
 
 /*
