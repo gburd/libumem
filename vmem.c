@@ -795,6 +795,7 @@ vmem_span_create(vmem_t *vmp, void *vaddr, size_t size, uint8_t import)
 		kend = &vmp->vm_seg0;
 		for (kprev = kend->vs_kprev; kprev != kend;
 		    kprev = kprev->vs_kprev) {
+			vmp->vm_kstat.vk_contains_search++;
 			if (!kprev->vs_import && (kprev->vs_end - 1) < start)
 				break;
 		}
@@ -1612,6 +1613,7 @@ vmem_extend_unlocked(vmem_t *vmp, uintptr_t addr, uintptr_t endaddr)
 	 * the second "if" clause below relies on the direction of this search
 	 */
 	for (span = end->vs_kprev; span != end; span = span->vs_kprev) {
+		vmp->vm_kstat.vk_contains_search++;
 		if (span->vs_end == addr || span->vs_start == endaddr)
 			break;
 	}

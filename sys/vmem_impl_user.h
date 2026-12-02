@@ -115,7 +115,8 @@ typedef struct vmem_kstat {
 	uint64_t	vk_populate_wait;	/* populates that waited */
 	uint64_t	vk_populate_fail;	/* populates that failed */
 	uint64_t	vk_contains;		/* vmem_contains() calls */
-	uint64_t	vk_contains_search;	/* vmem_contains() search cnt */
+	uint64_t	vk_contains_search;	/* span-list walk steps: vmem_contains(),
+					   span create, heap extend */
 } vmem_kstat_t;
 
 struct vmem {

@@ -1014,6 +1014,7 @@ TESTS += test/unit/test_overflow_contracts \
 	test/integration/test_cpu_hint_spread \
 	test/integration/test_sbrk_foreign_brk \
 	test/integration/test_span_table_coalesce \
+	test/integration/test_heap_grow_walk \
 	test/integration/test_ptc_footprint \
 	test/integration/test_ptc_freeonly_trim \
 	test/integration/test_ptc_mag_primed \
@@ -1222,6 +1223,10 @@ noinst_PROGRAMS += test/integration/test_span_table_coalesce
 test_integration_test_span_table_coalesce_SOURCES = test/integration/test_span_table_coalesce.c
 test_integration_test_span_table_coalesce_LDADD = libumem.la
 test_integration_test_span_table_coalesce_CPPFLAGS = -I$(srcdir)
+noinst_PROGRAMS += test/integration/test_heap_grow_walk
+test_integration_test_heap_grow_walk_SOURCES = test/integration/test_heap_grow_walk.c
+test_integration_test_heap_grow_walk_LDADD = libumem.la
+test_integration_test_heap_grow_walk_CPPFLAGS = -I$(srcdir)
 
 # P6.3: per-thread cache struct <= 12 KB, and thread exit hands each bin back
 # in ONE lock-taking call (not one cc_lock per object).  The hand-off count is
