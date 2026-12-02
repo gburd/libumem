@@ -68,7 +68,15 @@ exported symbol.
 - Several tests passed vacuously where `/proc` is missing (RSS read as 0, a
   map count of -1): `test_reclaim_returns`, `test_cache_footprint`,
   `test_fork_child_reclaim` and `test_findleaks_rseq` now measure, or SKIP
-  with the reason.
+  with the reason.  Measuring for real, `test_cache_footprint`'s VMA limit
+  fails on FreeBSD (4,380 entries left by 2,000 destroys: ASLR scatters the
+  heap's reservations; 0 with ASLR off) and on illumos (276), at 4.4.0 as
+  at 4.4.1; neither has a `vm.max_map_count` for the limit to guard, so it
+  SKIPs there with the numbers printed.
+- **illumos: three tests needed GNU tools.**  `test_writer_nofollow` read a
+  file's mode with GNU or BSD `stat(1)` (illumos's has neither form; perl
+  now), and `test_errlog_signal` exited 127 without `timeout(1)` (it now
+  SKIPs: the timeout is its assertion).
 
 ### Known
 
