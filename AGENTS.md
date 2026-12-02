@@ -238,7 +238,34 @@ This is ONE working tree with several agents editing it at once. Therefore:
 - If you break the shared build, fix it or report it immediately. Everyone
   else is blocked until you do.
 
-## 10. Current state: v4.4.0
+## 10. Current state: v4.4.1
+
+v4.4.1 (2026-12-02) is the macOS release.  `make check` passes there for
+the first time (EC2 mac2-m1ultra.metal, macOS 26.7.3: 80 / 49 PASS / 31
+SKIP / 0 FAIL), and porting it found three library defects: the error-log
+formatter used libc's `vsnprintf()`, which takes the locale lock on macOS,
+so a signal handler's refused `free()` crashed the process (the library now
+formats with its own async-signal-safe formatter, on every platform); macOS
+`madvise()` keeps freed spans' RSS and data (now a `MAP_FIXED` remap, as on
+FreeBSD); and the audit stack walk had no stack bounds on macOS arm64 (P5.9
+was open there).  It also fixes 4.4.0's Known `memalign()` slowness, which
+was every mmap heap's, not illumos's: each heap growth walked the whole span
+list (O(N^2) for N held oversize/memalign allocations;
+`test_heap_grow_walk`).  Tests that read `/proc/self/maps` had passed
+vacuously off Linux; `test/portable_meminfo.h` now reads RSS and map counts
+on FreeBSD, illumos and macOS.  Qualified at the tag on c7i/c7g Debian 13,
+FreeBSD 15.1, OpenIndiana x86_64, UltraSPARC and macOS; not on RISC-V, whose host (lixr)
+was offline for the window: shipped without it by maintainer decision.
+Known: the rseq per-CPU layer runs single 16-64 KiB allocations at 0.30x
+(x86) / 0.43x (arm) of `norseq` (each slot refill goes through the depot's
+stripe scan); calling the riscv64 rseq paths was built, validated and
+reverted for that reason, so `test_norseq.sh` still fails on riscv64.  macOS
+has no `LD_PRELOAD` drop-in (link `-lumem_malloc`), and its lldb tests SKIP
+over ssh (attach needs an authorized user).  EC2 Mac: allocate a dedicated
+host by trying every (type, AZ) offering -- most return
+UnsupportedHostConfiguration (mac2-m1ultra.metal in us-east-1d worked); the
+host bills for at least 24 h and is released only after its instance's
+scrub.  The account enforces IMDSv2: launch with `HttpTokens=required`.
 
 v4.4.0 (2026-11-30) is the illumos and FreeBSD release.  illumos: every
 thread shared one per-CPU cache (`thr_self() >> 12` is 0 there; now
