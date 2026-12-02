@@ -15,6 +15,12 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 
+if [[ $(uname -s) == Darwin ]]; then
+	echo "SKIP: no LD_PRELOAD drop-in on macOS: an inserted libumem_malloc.dylib"
+	echo "      does not rebind the program's malloc (two-level namespace)"
+	exit 77
+fi
+
 PRELOAD=""
 for cand in "$ROOT/.libs/libumem_malloc.so" "$ROOT/.libs/libumem_malloc.so.1"; do
 	[[ -f $cand ]] && { PRELOAD=$cand; break; }

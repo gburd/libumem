@@ -34,6 +34,11 @@
 set -u
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+if [[ $(uname -s) == Darwin ]]; then
+	echo "SKIP: no LD_PRELOAD drop-in on macOS: an inserted libumem_malloc.dylib"
+	echo "      does not rebind the program's malloc (two-level namespace)"
+	exit 77
+fi
 PRELOAD=""
 for c in "$ROOT"/.libs/libumem_malloc.so "$ROOT"/.libs/libumem_malloc.so.*; do
 	[[ -f $c ]] && { PRELOAD=$c; break; }

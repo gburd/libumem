@@ -40,8 +40,8 @@
  * pointers: a span below the guard is discarded, so it must not still hold
  * its old bytes.  illumos's MADV_DONTNEED drops RSS but keeps the data (it only
  * syncs), which left every freed span readable as it was; the discard is
- * MADV_PURGE there; FreeBSD's advice keeps both RSS and the data, so there
- * it is a MAP_FIXED remap (pal_mem.h).
+ * MADV_PURGE there; FreeBSD's and macOS's advice keeps both RSS and the
+ * data, so there it is a MAP_FIXED remap (pal_mem.h).
  */
 
 #include "umem.h"

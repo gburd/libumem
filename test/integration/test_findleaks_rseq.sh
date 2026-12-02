@@ -97,6 +97,13 @@ if [ "$def_total_med" -gt "$TOTAL_MAX" ] 2>/dev/null; then
 fi
 
 # --- Check 2: rseq attribution (robust median floor) ---
+# Without rseq compiled in (non-Linux) both builds are the same library, so
+# the difference is pure noise and must not pass the floor by chance.
+if [ "$(field "$last_def" rseq_built)" = 0 ]; then
+	echo "RESULT: SKIP (rseq is not compiled into this build; check 1 held,"
+	echo "  and the two arms are the same library, so check 2 has nothing to see)"
+	exit 77
+fi
 def_skip_med=$(printf '%s' "$def_skips" | grep -v '^$' | median)
 neg_skip_med=$(printf '%s' "$neg_skips" | grep -v '^$' | median)
 diff=$((def_skip_med - neg_skip_med))

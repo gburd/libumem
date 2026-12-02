@@ -33,6 +33,7 @@
  */
 
 #include "umem.h"
+#include "../portable_meminfo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,19 +50,27 @@
 static long
 rss_kb(void)
 {
-	FILE *f = fopen("/proc/self/status", "r");
-	char line[256];
-	long kb = -1;
-
-	if (f == NULL)
-		return (-1);
-	while (fgets(line, sizeof (line), f) != NULL)
-		if (sscanf(line, "VmRSS: %ld", &kb) == 1)
-			break;
-	(void) fclose(f);
-	return (kb);
+	return (pm_rss_kb());
 }
 
+#if defined(__APPLE__)
+/* No /proc: count this task's Mach threads (pid is always getpid() here). */
+static int
+ntasks(pid_t pid)
+{
+	thread_act_array_t threads;
+	mach_msg_type_number_t n, i;
+
+	(void) pid;
+	if (task_threads(mach_task_self(), &threads, &n) != KERN_SUCCESS)
+		return (-1);
+	for (i = 0; i < n; i++)
+		(void) mach_port_deallocate(mach_task_self(), threads[i]);
+	(void) vm_deallocate(mach_task_self(), (vm_address_t)threads,
+	    n * sizeof (threads[0]));
+	return ((int)n);
+}
+#else
 static int
 ntasks(pid_t pid)
 {
@@ -78,6 +87,7 @@ ntasks(pid_t pid)
 	(void) closedir(d);
 	return (n - 2);	/* . and .. */
 }
+#endif
 
 static int
 child_body(void)

@@ -14,7 +14,9 @@ PROBE="${PROBE:-test/stress/probe_norseq}"
 # libtool wrapper vs .libs binary: prefer whatever exists.
 [ -x "$PROBE" ] || PROBE="test/stress/.libs/probe_norseq"
 if [ ! -x "$PROBE" ]; then
-	echo "SKIP: $PROBE not built"; exit 77
+	# Makefile.am builds the probe only under ENABLE_RSEQ (linux/rseq.h).
+	echo "SKIP: $PROBE not built (it is built only when configure enables rseq)"
+	exit 77
 fi
 
 on_out=$(env -u UMEM_OPTIONS "$PROBE" 2>/dev/null)

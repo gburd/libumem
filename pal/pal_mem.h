@@ -195,6 +195,18 @@ umem_pal_map_rw(size_t size)
  * RSS drops and the contents go at once, as on Linux, and the kernel merges
  * the mapping into its neighbours (500 spans returned that way left the
  * mapping count unchanged, where a PROT_NONE guard added one per span).
+ *
+ * macOS is the same as FreeBSD: MADV_DONTNEED, MADV_FREE and
+ * msync(MS_KILLPAGES) left a dirtied 64 MiB range fully resident with every
+ * page readable, and MADV_FREE_REUSABLE only takes the pages out of the
+ * footprint ledger (resident_size and the data stay).  The MAP_FIXED remap
+ * dropped all 64 MiB of RSS and the data.  The kernel does not merge the new
+ * entry into its neighbours: freeing 1,000 136 KiB oversize spans added no
+ * map entries, but destroying 2,000 caches, whose freed 16 KiB pages sit
+ * inside larger entries, added about 1,600 (MADV_DONTNEED added 2).  macOS
+ * has no limit like Linux's vm.max_map_count (800,000 entries were made
+ * without an error), and the count stays bounded when the heap is reused:
+ * repeated create/destroy rounds alternate between 2,565 and 4,275 entries.
  */
 #if defined(__sun) && defined(MADV_PURGE)
 #define	UMEM_PAL_MADV_DISCARD	MADV_PURGE
@@ -203,14 +215,14 @@ umem_pal_map_rw(size_t size)
 #endif
 
 /*
- * NB: on FreeBSD this replaces the pages.  Callers pass only a span nothing
- * references any more (vmem_mmap_free(): a whole freed span of the heap's
- * own mapping); never a range that shares a page with live data.
+ * NB: on FreeBSD and macOS this replaces the pages.  Callers pass only a span
+ * nothing references any more (vmem_mmap_free(): a whole freed span of the
+ * heap's own mapping); never a range that shares a page with live data.
  */
 static inline void
 umem_pal_discard(void *addr, size_t size)
 {
-#if defined(__FreeBSD__)
+#if defined(__FreeBSD__) || defined(__APPLE__)
 	(void) mmap(addr, size, UMEM_PAL_ALLOC_PROT,
 	    UMEM_PAL_ALLOC_FLAGS | MAP_FIXED, -1, 0);
 #else

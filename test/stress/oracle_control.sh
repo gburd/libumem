@@ -51,6 +51,7 @@ if [[ ! -x $BIN ]]; then
 fi
 
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 # Small and quick: the point is the verdict, not the volume.  --iters is per
 # thread; the injections trip well inside it.
@@ -62,7 +63,9 @@ run_case() {
 	local out status
 	echo "== $label (expect exit $want) =="
 	if [[ -n $env_assign ]]; then
-		out=$(env $env_assign "$BIN" "${ARGS[@]}" 2>&1)
+		# Not env(1): on macOS it is SIP-protected and drops DYLD_*.
+		# shellcheck disable=SC2086,SC2163 # NAME=value words, split
+		out=$(export $env_assign; exec "$BIN" "${ARGS[@]}" 2>&1)
 	else
 		out=$("$BIN" "${ARGS[@]}" 2>&1)
 	fi
@@ -111,9 +114,17 @@ if [[ -z $SHIM_CC ]]; then
 	elif command -v cc >/dev/null 2>&1; then SHIM_CC=cc
 	else SHIM_CC=cc; fi
 fi
+# macOS preloads with DYLD_INSERT_LIBRARIES, and the shim's interpose tuples
+# name umem_alloc, which is resolved when the oracle loads it.
+PRELOAD_VAR=LD_PRELOAD
+SHIM_LDFLAGS=""
+if [[ $(uname -s) == Darwin ]]; then
+	PRELOAD_VAR=DYLD_INSERT_LIBRARIES
+	SHIM_LDFLAGS="-Wl,-undefined,dynamic_lookup"
+fi
 if [[ -r $SHIM_SRC ]]; then
 	SHIM=$(mktemp -t oracle_shim_XXXXXX.so)
-	if ! $SHIM_CC -std=c11 -O1 -fPIC -shared \
+	if ! $SHIM_CC -std=c11 -O1 -fPIC -shared $SHIM_LDFLAGS \
 	    -o "$SHIM" "$SHIM_SRC" -ldl 2>/tmp/oracle_shim_build.log; then
 		echo "WARNING: could not build the broken-allocator shim:"
 		sed 's/^/    /' /tmp/oracle_shim_build.log
@@ -130,18 +141,18 @@ fi
 if [[ -n $SHIM ]]; then
 	# 5. A real allocator that stops allocating.  Pre-fix: PASS.  Now: FAIL.
 	run_case "shim=null (broken allocator returns NULL)" 1 \
-		"LD_PRELOAD=$SHIM ORACLE_SHIM=null:1000"
+		"$PRELOAD_VAR=$SHIM ORACLE_SHIM=null:1000"
 
 	# 6. A real allocator that hands one live buffer to several owners.  This
 	#    is the aliasing the oracle was built for, produced by the allocator.
 	run_case "shim=alias (broken allocator double-allocates)" 1 \
-		"LD_PRELOAD=$SHIM ORACLE_SHIM=alias:1000"
+		"$PRELOAD_VAR=$SHIM ORACLE_SHIM=alias:1000"
 
 	# 7. THE HEADLINE: the pre-fix verdict against the same real broken
 	#    allocator as case 5.  It passes.  That is what "the oracle could
 	#    pass on failure" meant, shown rather than asserted.
 	run_case "shim=null + ORACLE_LEGACY_VERDICT=1 (pre-fix PASSES a broken allocator)" 0 \
-		"LD_PRELOAD=$SHIM ORACLE_SHIM=null:1000 ORACLE_LEGACY_VERDICT=1"
+		"$PRELOAD_VAR=$SHIM ORACLE_SHIM=null:1000 ORACLE_LEGACY_VERDICT=1"
 
 	rm -f "$SHIM"
 fi

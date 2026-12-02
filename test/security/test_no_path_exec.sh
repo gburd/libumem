@@ -55,7 +55,8 @@ cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 
 LIB=""
-for cand in "$ROOT/.libs/libumem.so" "$ROOT"/.libs/libumem.so.[0-9]*; do
+for cand in "$ROOT/.libs/libumem.so" "$ROOT"/.libs/libumem.so.[0-9]* \
+    "$ROOT/.libs/libumem.dylib"; do
 	[[ -f $cand ]] && { LIB=$cand; break; }
 done
 if [[ -z $LIB ]]; then
@@ -98,14 +99,16 @@ EOF
 chmod +x "$TMP/hostile/addr2line"
 
 echo "[1/2] hostile addr2line first on PATH must not be executed"
-env -i \
-	PATH="$TMP/hostile:/usr/bin:/bin" \
-	HOME="$HOME" \
-	LD_LIBRARY_PATH="$ROOT/.libs" \
-	UMEM_STACKTRACE_ADDR2LINE=1 \
-	UMEM_DEBUG=audit \
-	UMEM_LOGGING=transaction \
-	"$HELPER" alive >"$TMP/run.log" 2>&1
+# A clean environment, as env -i would give, but built in a subshell: on
+# macOS env(1) is SIP-protected and drops DYLD_LIBRARY_PATH from its child.
+(
+	home=$HOME lib="$ROOT/.libs" path="$TMP/hostile:/usr/bin:/bin"
+	for v in $(compgen -e); do unset "$v" 2>/dev/null; done
+	export PATH="$path" HOME="$home" LD_LIBRARY_PATH="$lib" \
+	    DYLD_LIBRARY_PATH="$lib" UMEM_STACKTRACE_ADDR2LINE=1 \
+	    UMEM_DEBUG=audit UMEM_LOGGING=transaction
+	exec "$HELPER" alive
+) >"$TMP/run.log" 2>&1
 rc=$?
 
 if [[ $rc -ne 0 ]]; then
@@ -144,7 +147,14 @@ fi
 # version suffix first -- without that, `nm` prints "execlp@GLIBC_2.2.5" and an
 # anchored match silently finds nothing.  (This bug made the check pass against
 # v3.0.0 on its first run; the symbol was there all along.)
-BAD=$(nm -D --undefined-only "$LIB" 2>/dev/null | \
+# Mach-O has no dynamic symbol table for -D; nm -u lists its undefined
+# symbols, with the leading underscore of the C name.
+if [[ $(uname -s) == Darwin ]]; then
+	UNDEF=$(nm -u "$LIB" 2>/dev/null | sed 's/^_//')
+else
+	UNDEF=$(nm -D --undefined-only "$LIB" 2>/dev/null)
+fi
+BAD=$(printf '%s\n' "$UNDEF" | \
 	awk '{print $NF}' | sed 's/@.*//' | \
 	grep -E '^(execlp|execvp|execvpe|system|popen)$' | sort -u || true)
 

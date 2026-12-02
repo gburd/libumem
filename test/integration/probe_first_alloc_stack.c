@@ -39,18 +39,18 @@
 	(pthread_attr_init(a) != 0 ? -1 : pthread_attr_get_np((t), (a)))
 #endif
 #if defined(__APPLE__)
-/* macOS: pthread_get_stackaddr_np() is the stack's TOP; build the attr. */
-static int
-umem_test_getattr_np(pthread_t t, pthread_attr_t *a)
+/*
+ * macOS: pthread_get_stackaddr_np() is the stack's TOP.  Its size is not a
+ * page multiple on 16 KiB pages (28,672 B for a 16 KiB request), so an attr
+ * cannot carry it: pthread_attr_setstack() returns EINVAL and
+ * pthread_attr_setstackaddr() a rounded size.  The bounds are read directly.
+ */
+static void
+umem_test_stack(void **lo, size_t *size)
 {
-	size_t sz = pthread_get_stacksize_np(t);
-	char *hi = pthread_get_stackaddr_np(t);
-
-	if (pthread_attr_init(a) != 0)
-		return (-1);
-	return (pthread_attr_setstack(a, hi - sz, sz));
+	*size = pthread_get_stacksize_np(pthread_self());
+	*lo = (char *)pthread_get_stackaddr_np(pthread_self()) - *size;
 }
-#define	pthread_getattr_np(t, a)	umem_test_getattr_np((t), (a))
 #endif
 #ifndef PTHREAD_STACK_MIN
 #define	PTHREAD_STACK_MIN	16384
@@ -156,17 +156,23 @@ op_under(size_t burn)
 static void *
 thr(void *arg)
 {
+#if !defined(__APPLE__)
 	pthread_attr_t a;
+#endif
 	void *addr;
 	size_t size;
 	unsigned char *sp = __builtin_frame_address(0);
 	unsigned char *lo, *p;
 	int measure = arg != NULL;
 
+#if defined(__APPLE__)
+	umem_test_stack(&addr, &size);
+#else
 	(void) pthread_getattr_np(pthread_self(), &a);
 	(void) pthread_attr_getstack(&a, &addr, &size);
 	(void) pthread_attr_getguardsize(&a, &thr_guard);
 	(void) pthread_attr_destroy(&a);
+#endif
 	usable = (size_t)(sp - (unsigned char *)addr);
 	thr_sp = sp;
 	thr_lo = addr;

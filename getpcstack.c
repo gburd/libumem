@@ -192,10 +192,14 @@ umem_pc_internal(uintptr_t pc)
  * no pthread descriptor or main-vs-other special case is needed.  The answer
  * is cached per thread, so the cost is one maps read per thread.
  *
+ * On macOS there is no /proc; the bounds come from libpthread instead (the
+ * __APPLE__ umem_maps_find_sp() below), which is allocation-free too.
+ *
  * FALLBACK, stated rather than hidden: where no bounds are available (no
- * /proc, a parse miss, or a non-Linux build) the old 16 MiB-ceiling heuristic
- * still applies.  It is a heuristic: it bounds how far the walk can wander UP
- * from a frame that is genuinely on the stack, and nothing more.
+ * /proc, a parse miss, or a build that is neither Linux nor macOS) the old
+ * 16 MiB-ceiling heuristic still applies.  It is a heuristic: it bounds how
+ * far the walk can wander UP from a frame that is genuinely on the stack, and
+ * nothing more.
  */
 #if defined(__linux__)
 #define	UMEM_HAVE_STACK_BOUNDS	1
@@ -256,6 +260,30 @@ umem_maps_find_sp(uintptr_t sp, uintptr_t *lo, uintptr_t *hi)
 	}
 	(void) close(fd);
 	return (hit);
+}
+#elif defined(__APPLE__)
+#define	UMEM_HAVE_STACK_BOUNDS	1
+#include <pthread.h>
+
+/*
+ * macOS: libpthread keeps every thread's stack top and size in its pthread_t,
+ * the main thread's included.  For pthread_self() both calls read that
+ * struct without allocating or taking a lock (libpthread pthread.c); the
+ * main thread's size may cost one getrlimit(2) the first time.  The size is
+ * not a page multiple on 16 KiB pages, and [top - size, top) is what the
+ * thread may use, which is all the walk needs.
+ */
+static int
+umem_maps_find_sp(uintptr_t sp, uintptr_t *lo, uintptr_t *hi)
+{
+	uintptr_t top = (uintptr_t)pthread_get_stackaddr_np(pthread_self());
+	size_t size = pthread_get_stacksize_np(pthread_self());
+
+	if (top == 0 || size == 0 || sp < top - size || sp >= top)
+		return (0);
+	*lo = top - size;
+	*hi = top;
+	return (1);
 }
 #endif
 

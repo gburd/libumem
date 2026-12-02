@@ -81,6 +81,7 @@
 #include <unistd.h>
 #include <umem.h>
 #include "umem_inspect.h"
+#include "umem_rseq.h"		/* UMEM_RSEQ_AVAILABLE */
 
 #define	BATCH	1024		/* > any magazine (max magsize 255) */
 #define	SZ	64		/* PTC-served (<= umem_ptc_maxsize) */
@@ -194,12 +195,17 @@ main(int argc, char **argv)
 		return (99);
 	}
 
-#ifdef UMEM_FINDLEAKS_NO_RSEQ_SUBTRACT
-	printf("cached_skipped=%ld total_buffers=%ld threads=%d arm=norseqsub\n",
-	    skipped, total, g_nthreads);
+#ifdef UMEM_RSEQ_AVAILABLE
+#define	RSEQ_BUILT	1
 #else
-	printf("cached_skipped=%ld total_buffers=%ld threads=%d arm=default\n",
-	    skipped, total, g_nthreads);
+#define	RSEQ_BUILT	0
+#endif
+#ifdef UMEM_FINDLEAKS_NO_RSEQ_SUBTRACT
+	printf("cached_skipped=%ld total_buffers=%ld threads=%d arm=norseqsub "
+	    "rseq_built=%d\n", skipped, total, g_nthreads, RSEQ_BUILT);
+#else
+	printf("cached_skipped=%ld total_buffers=%ld threads=%d arm=default "
+	    "rseq_built=%d\n", skipped, total, g_nthreads, RSEQ_BUILT);
 #endif
 	return (0);
 }

@@ -43,6 +43,7 @@
  */
 
 #include "umem.h"
+#include "../portable_meminfo.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,17 +58,7 @@
 static long
 rss_kb(void)
 {
-	FILE *f = fopen("/proc/self/status", "r");
-	char line[256];
-	long kb = -1;
-
-	if (f == NULL)
-		return (-1);
-	while (fgets(line, sizeof (line), f) != NULL)
-		if (sscanf(line, "VmRSS: %ld", &kb) == 1)
-			break;
-	(void) fclose(f);
-	return (kb);
+	return (pm_rss_kb());
 }
 
 int

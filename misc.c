@@ -348,6 +348,218 @@ hrt2ts(hrtime_t hrt, timestruc_t *tsp)
 	tsp->tv_nsec = hrt % NANOSEC;
 }
 
+/*
+ * umem_fmt_vsnprintf() -- the library's own vsnprintf(), for its messages.
+ *
+ * umem_vprintf(), log_message() and debug_printf() format through this, not
+ * libc.  umem_err_recoverable() reaches umem_vprintf() on every refused
+ * free(), including from a signal handler that frees a bad pointer, so the
+ * formatter must be async-signal-safe, and libc's vsnprintf() is not:
+ * macOS's takes the locale lock (localeconv_l -> os_unfair_lock) on every
+ * call, and a handler that interrupted one vsnprintf() and entered another
+ * aborted on that lock (test_errlog_signal).  This takes no lock, reads no
+ * locale, and never allocates.
+ *
+ * It implements the conversions the library's format strings use and no
+ * more: %s %p %d %u %x %%; the l, ll and z length modifiers; the '#' flag
+ * (on x); and a field width, space- or '0'-padded (%09ld).  A spec it does
+ * not know is copied through as text and consumes no argument, so a message
+ * that needs a new conversion shows the spec rather than a wrong value.
+ * Output stops at size - 1 bytes and is always NUL-terminated (size > 0).
+ */
+typedef enum { FMT_INT, FMT_LONG, FMT_LLONG, FMT_SIZE } umem_fmt_len_t;
+
+typedef struct umem_fmt_spec {
+	int		alt;	/* '#' */
+	char		pad;	/* ' ' or '0' */
+	int		width;
+	umem_fmt_len_t	len;
+} umem_fmt_spec_t;
+
+typedef struct umem_fmt_out {
+	char	*buf;
+	size_t	size;	/* of buf, including the NUL */
+	size_t	len;	/* bytes stored so far */
+} umem_fmt_out_t;
+
+static void
+umem_fmt_putc(umem_fmt_out_t *o, char c)
+{
+	if (o->len + 1 < o->size)
+		o->buf[o->len++] = c;
+}
+
+static void
+umem_fmt_puts(umem_fmt_out_t *o, const char *s)
+{
+	while (*s != '\0')
+		umem_fmt_putc(o, *s++);
+}
+
+/*
+ * Parse the flags, width and length modifier after a '%'.  Returns a pointer
+ * to the conversion character (which may be the terminating NUL).
+ */
+static const char *
+umem_fmt_parse(const char *fmt, umem_fmt_spec_t *sp)
+{
+	sp->alt = 0;
+	sp->pad = ' ';
+	sp->width = 0;
+	sp->len = FMT_INT;
+
+	for (;; fmt++) {
+		if (*fmt == '#')
+			sp->alt = 1;
+		else if (*fmt == '0')
+			sp->pad = '0';
+		else
+			break;
+	}
+	/* The cap only keeps the int from overflowing; no message is wider. */
+	for (; *fmt >= '0' && *fmt <= '9'; fmt++) {
+		if (sp->width < UMEM_MAX_ERROR_SIZE)
+			sp->width = sp->width * 10 + (*fmt - '0');
+	}
+	if (*fmt == 'z') {
+		sp->len = FMT_SIZE;
+		fmt++;
+	} else if (*fmt == 'l') {
+		sp->len = FMT_LONG;
+		if (*++fmt == 'l') {
+			sp->len = FMT_LLONG;
+			fmt++;
+		}
+	}
+	return (fmt);
+}
+
+static unsigned long long
+umem_fmt_uarg(const umem_fmt_spec_t *sp, va_list *vap)
+{
+	switch (sp->len) {
+	case FMT_LONG:
+		return (va_arg(*vap, unsigned long));
+	case FMT_LLONG:
+		return (va_arg(*vap, unsigned long long));
+	case FMT_SIZE:
+		return (va_arg(*vap, size_t));
+	default:
+		return (va_arg(*vap, unsigned int));
+	}
+}
+
+static long long
+umem_fmt_sarg(const umem_fmt_spec_t *sp, va_list *vap)
+{
+	switch (sp->len) {
+	case FMT_LONG:
+		return (va_arg(*vap, long));
+	case FMT_LLONG:
+		return (va_arg(*vap, long long));
+	case FMT_SIZE:
+		return (va_arg(*vap, ssize_t));
+	default:
+		return (va_arg(*vap, int));
+	}
+}
+
+/* v in base 10 or 16 after prefix (a sign or "0x"), padded to the width. */
+static void
+umem_fmt_num(umem_fmt_out_t *o, const umem_fmt_spec_t *sp,
+    unsigned long long v, unsigned int base, const char *prefix)
+{
+	char digits[24];	/* 2^64 - 1 is 20 decimal digits */
+	int n = 0;
+	int fill;
+
+	do {
+		digits[n++] = "0123456789abcdef"[v % base];
+		v /= base;
+	} while (v != 0);
+
+	fill = sp->width - n - (int)strlen(prefix);
+	for (; sp->pad == ' ' && fill > 0; fill--)
+		umem_fmt_putc(o, ' ');
+	umem_fmt_puts(o, prefix);
+	for (; fill > 0; fill--)
+		umem_fmt_putc(o, '0');
+	while (n > 0)
+		umem_fmt_putc(o, digits[--n]);
+}
+
+/* Format one conversion.  Returns 0, consuming nothing, if it is unknown. */
+static int
+umem_fmt_conv(umem_fmt_out_t *o, const umem_fmt_spec_t *sp, char conv,
+    va_list *vap)
+{
+	const char *s;
+	unsigned long long v;
+	long long sv;
+
+	switch (conv) {
+	case 's':
+		s = va_arg(*vap, const char *);
+		umem_fmt_puts(o, s != NULL ? s : "(null)");
+		return (1);
+	case 'p':
+		v = (uintptr_t)va_arg(*vap, void *);
+		umem_fmt_num(o, sp, v, 16, "0x");
+		return (1);
+	case 'd':
+		sv = umem_fmt_sarg(sp, vap);
+		if (sv < 0)
+			umem_fmt_num(o, sp, -(unsigned long long)sv, 10, "-");
+		else
+			umem_fmt_num(o, sp, (unsigned long long)sv, 10, "");
+		return (1);
+	case 'u':
+		umem_fmt_num(o, sp, umem_fmt_uarg(sp, vap), 10, "");
+		return (1);
+	case 'x':
+		v = umem_fmt_uarg(sp, vap);
+		umem_fmt_num(o, sp, v, 16, (sp->alt && v != 0) ? "0x" : "");
+		return (1);
+	case '%':
+		umem_fmt_putc(o, '%');
+		return (1);
+	default:
+		return (0);
+	}
+}
+
+static void
+umem_fmt_vsnprintf(char *buf, size_t size, const char *fmt, va_list va)
+{
+	umem_fmt_out_t o = { buf, size, 0 };
+	umem_fmt_spec_t sp;
+	const char *spec;
+	va_list ap;
+
+	/* A copy, so the helpers can take its address on every ABI. */
+	va_copy(ap, va);
+	while (*fmt != '\0') {
+		if (*fmt != '%') {
+			umem_fmt_putc(&o, *fmt++);
+			continue;
+		}
+		spec = fmt;
+		fmt = umem_fmt_parse(fmt + 1, &sp);
+		if (umem_fmt_conv(&o, &sp, *fmt, &ap)) {
+			fmt++;
+			continue;
+		}
+		if (*fmt != '\0')
+			fmt++;
+		while (spec < fmt)
+			umem_fmt_putc(&o, *spec++);
+	}
+	va_end(ap);
+
+	if (size > 0)
+		buf[o.len] = '\0';
+}
+
 void
 log_message(const char *format, ...)
 {
@@ -356,7 +568,7 @@ log_message(const char *format, ...)
 	va_list va;
 
 	va_start(va, format);
-	(void) vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
+	umem_fmt_vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
 	va_end(va);
 
 #ifndef UMEM_STANDALONE
@@ -376,7 +588,7 @@ debug_printf(const char *format, ...)
 	va_list va;
 
 	va_start(va, format);
-	(void) vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
+	umem_fmt_vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
 	va_end(va);
 
 	WRITE_IGNORE(UMEM_ERRFD, buf, strlen(buf));
@@ -388,7 +600,7 @@ umem_vprintf(const char *format, va_list va)
 {
 	char buf[UMEM_MAX_ERROR_SIZE] = "";
 
-	(void) vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
+	umem_fmt_vsnprintf(buf, UMEM_MAX_ERROR_SIZE-1, format, va);
 
 	umem_error_enter(buf);
 }

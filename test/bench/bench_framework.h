@@ -225,10 +225,19 @@ static inline uint64_t bench_ops_per_thread(uint64_t total_ops, int nthreads,
     return per;
 }
 
-/* Time measurement helpers */
+/*
+ * Time measurement helpers.  macOS's CLOCK_MONOTONIC ticks in microseconds,
+ * so 92 % of timed mallocs there read 0 ns and every latency quantile was 0;
+ * its CLOCK_MONOTONIC_RAW resolves 42 ns (M1 Ultra, macOS 26.7).
+ */
+#if defined(__APPLE__)
+#define BENCH_CLOCK CLOCK_MONOTONIC_RAW
+#else
+#define BENCH_CLOCK CLOCK_MONOTONIC
+#endif
 static inline uint64_t bench_get_ns(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    clock_gettime(BENCH_CLOCK, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
 }
 

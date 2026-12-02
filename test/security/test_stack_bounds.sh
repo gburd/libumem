@@ -26,6 +26,7 @@ if [[ -z $BIN ]]; then
 fi
 
 export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 # audit is the flag that turns on stack capture in the allocator.  This test
 # calls getpcstack() directly (see its header for why: through umem_alloc the

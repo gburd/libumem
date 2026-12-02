@@ -38,6 +38,21 @@
 #include <string.h>
 #include <unistd.h>
 
+#if defined(__APPLE__)
+/*
+ * dyld does not let an inserted library preempt a symbol another image
+ * binds two-level: under DYLD_INSERT_LIBRARIES, even with
+ * DYLD_FORCE_FLAT_NAMESPACE=1, the oracle kept calling the real umem_alloc.
+ * It does honour __DATA,__interpose tuples (at the end of this file), which
+ * need the replacements under other names.  The shim's own calls are not
+ * interposed, so the real functions are the plain symbols there.
+ */
+#define	umem_alloc	shim_umem_alloc
+#define	umem_free	shim_umem_free
+extern void *real_umem_alloc(size_t, int) __asm__("_umem_alloc");
+extern void real_umem_free(void *, size_t) __asm__("_umem_free");
+#endif
+
 typedef void *(*umem_alloc_fn)(size_t, int);
 typedef void (*umem_free_fn)(void *, size_t);
 
@@ -57,8 +72,13 @@ static atomic_int alias_armed;
 __attribute__((constructor))
 static void init(void)
 {
+#if defined(__APPLE__)
+	real_alloc = real_umem_alloc;
+	real_free = real_umem_free;
+#else
 	real_alloc = (umem_alloc_fn)dlsym(RTLD_NEXT, "umem_alloc");
 	real_free = (umem_free_fn)dlsym(RTLD_NEXT, "umem_free");
+#endif
 
 	const char *s = getenv("ORACLE_SHIM");
 	if (s == NULL || *s == '\0')
@@ -124,3 +144,13 @@ umem_free(void *p, size_t sz)
 		return;
 	real_free(p, sz);
 }
+
+#if defined(__APPLE__)
+static const struct {
+	const void *replacement;
+	const void *replacee;
+} shim_interpose[] __attribute__((used, section("__DATA,__interpose"))) = {
+	{ (const void *)shim_umem_alloc, (const void *)real_umem_alloc },
+	{ (const void *)shim_umem_free, (const void *)real_umem_free },
+};
+#endif

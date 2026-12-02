@@ -60,6 +60,7 @@ if [[ ! -x $CTL || -z $CHURN ]]; then
 fi
 
 export LD_LIBRARY_PATH=$ROOT/.libs
+export DYLD_LIBRARY_PATH=$ROOT/.libs
 SOCK=$(mktemp -u /tmp/umem-contract-XXXXXX.sock)
 # umemctl and the B5 helper both resolve the socket from this variable; without
 # it they would look for /tmp/umem.<pid>.sock and silently talk to nothing.

@@ -57,6 +57,25 @@ skip_unless_lldb() {
 	lldb --batch -o "script -l python -- print(6*7)" 2>/dev/null |
 	    grep -qx 42 ||
 	    { echo "SKIP: this lldb has no Python scripting"; exit 77; }
+	skip_unless_lldb_attach
+}
+
+# lldb may be unable to attach for want of permission, not because of
+# anything under test: macOS refuses a debugger in a session with no user to
+# authorize it ("non-interactive debug session, cannot get permission")
+# unless DevToolsSecurity is enabled.  Probe a throwaway sleeper once.
+skip_unless_lldb_attach() {
+	[[ -n ${UMEM_LLDB_ATTACH_OK:-} ]] && return 0
+	local _sp _out
+	sleep 30 & _sp=$!
+	_out=$(timeout 30 lldb --batch -p "$_sp" -o 'process detach' 2>&1) || true
+	kill -9 "$_sp" 2>/dev/null; wait "$_sp" 2>/dev/null
+	if printf '%s' "$_out" | grep -qiE 'cannot get permission|attach failed'; then
+		echo "SKIP: lldb cannot attach here (permission)"
+		printf '%s\n' "$_out" | grep -iE 'error' | sed 's/^/  lldb: /' | head -2
+		exit 77
+	fi
+	export UMEM_LLDB_ATTACH_OK=1
 }
 
 # config.h is the authority (same test as test_introspect_sock_path.sh): when
