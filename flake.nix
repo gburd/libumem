@@ -11,12 +11,13 @@
       # Linux
       "x86_64-linux"
       "aarch64-linux"
-      # Darwin (macOS)
-      "x86_64-darwin"
+      # Darwin (macOS).  Apple silicon only: nixpkgs 26.11 dropped
+      # x86_64-darwin.
       "aarch64-darwin"
-      # FreeBSD
+      # FreeBSD.  Not aarch64-freebsd: nixpkgs has no legacyPackages for it,
+      # so listing it made every evaluation of this flake for all systems
+      # fail ("attribute 'aarch64-freebsd' missing").
       "x86_64-freebsd"
-      "aarch64-freebsd"
     ] (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
@@ -53,11 +54,15 @@
 
           outputs = [ "out" "dev" "doc" ];
 
+          # The API docs (doxygen + graphviz) are skipped on FreeBSD:
+          # nixpkgs does not build graphviz's gts dependency there, and the
+          # docs are optional (postBuild's `make html-local || true`).
           nativeBuildInputs = with pkgs; [
             autoconf
             automake
             libtool
             pkg-config
+          ] ++ lib.optionals (!pkgs.stdenv.hostPlatform.isFreeBSD) [
             doxygen
             graphviz
           ];
@@ -182,6 +187,11 @@
           };
         });
 
+        # flake-utils' mkApp, plus the meta.description that `nix flake check`
+        # warns is missing.
+        mkApp = description: drv:
+          flake-utils.lib.mkApp { inherit drv; } // { meta = { inherit description; }; };
+
       in
       {
         packages = {
@@ -189,7 +199,7 @@
 
           # Native build
           libumem = mkLibumem pkgs "native";
-        } // lib.optionalAttrs pkgs.stdenv.isLinux {
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # Cross-compiled builds (Linux only)
           libumem-riscv64 = mkLibumem pkgsRiscV64 "riscv64";
           libumem-aarch64 = mkLibumem pkgsAarch64 "aarch64";
@@ -209,23 +219,25 @@
 
               # Documentation
               doxygen
-              graphviz
 
               # Development and debugging tools
               gdb
-              lldb
 
               # Code quality
               clang-tools
               cppcheck
 
-              # Coverage and sanitizers
-              lcov
               gcc
 
               # Python for debugger extensions
               python3
-            ] ++ lib.optionals pkgs.stdenv.isLinux [
+            ] ++ lib.optionals (!pkgs.stdenv.hostPlatform.isFreeBSD) [
+              # Not in nixpkgs for FreeBSD: graphviz (its gts dependency),
+              # lldb, lcov.
+              graphviz
+              lldb
+              lcov
+            ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               # valgrind is Linux-only
               valgrind
             ];
@@ -255,10 +267,10 @@
               echo "GDB extension:   source tools/gdb/umem_gdb.py"
               echo "LLDB extension:  command script import tools/lldb/umem_lldb.py"
               echo ""
-              ${lib.optionalString pkgs.stdenv.isLinux ''
+              ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               echo "Available tools: gdb, lldb, valgrind, lcov, clang-tools, cppcheck"
               ''}
-              ${lib.optionalString (!pkgs.stdenv.isLinux) ''
+              ${lib.optionalString (!pkgs.stdenv.hostPlatform.isLinux) ''
               echo "Available tools: gdb, lldb, lcov, clang-tools, cppcheck"
               echo "Note: valgrind not available on this platform"
               ''}
@@ -266,7 +278,7 @@
             '';
           };
 
-        } // lib.optionalAttrs pkgs.stdenv.isLinux {
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # RISC-V cross-compilation shell (Linux only)
           riscv64 = pkgs.mkShell {
             packages = with pkgs; [
@@ -360,27 +372,25 @@
               libtool
               pkg-config
 
-              # Documentation
+              # Documentation (doxygen only: nixpkgs does not build graphviz
+              # for FreeBSD)
               doxygen
-              graphviz
 
-              # Development and debugging tools
+              # Development and debugging tools (nixpkgs has no lldb for
+              # FreeBSD; the base system's /usr/bin/lldb works)
               gdb
-              lldb
 
               # Code quality
               clang-tools
               cppcheck
 
-              # Coverage and sanitizers (ASan/UBSan work on FreeBSD)
-              lcov
-
               # Python for debugger extensions
               python3
 
-              # FreeBSD typically uses gmake
-            ] ++ lib.optionals pkgs.stdenv.isFreeBSD [
-              gmake
+              # The tree's Makefiles are GNU make's (gmake on FreeBSD).
+              # nixpkgs calls it gnumake; there is no gmake attribute, so
+              # this line never evaluated before.
+              gnumake
             ];
 
             shellHook = ''
@@ -502,7 +512,7 @@
                 -lumem \
                 -o test
 
-              ${if pkgs.stdenv.isFreeBSD then ''
+              ${if pkgs.stdenv.hostPlatform.isFreeBSD then ''
                 export LD_LIBRARY_PATH="${self.packages.${system}.libumem.out}/lib:''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
               '' else ''
                 export LD_LIBRARY_PATH="${self.packages.${system}.libumem.out}/lib:''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -512,7 +522,7 @@
               touch $out
             '';
 
-        } // lib.optionalAttrs pkgs.stdenv.isLinux {
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # Build checks for cross-compiled versions (Linux only)
           build-riscv64 = self.packages.${system}.libumem-riscv64;
           build-aarch64 = self.packages.${system}.libumem-aarch64;
@@ -527,8 +537,8 @@
           # blanket "all tests passed".  Let the automake summary speak for
           # itself rather than restating a hardcoded count, which said "4/4"
           # here for several releases in which it was 8.
-          test = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "test" ''
+          test = mkApp "make check (the smoke suite in Makefile.am TESTS)"
+            (pkgs.writeShellScriptBin "test" ''
               set -e
 
               # Ensure configured
@@ -542,12 +552,11 @@
               echo ""
               echo "Note: this is the 8-entry smoke suite, NOT the full suite."
               echo "      Comprehensive: test/test_main --no-fork (nix run .#unit)"
-            '';
-          };
+            '');
 
           # Unit tests (µnit framework)
-          unit = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "unit" ''
+          unit = mkApp "Unit tests (test/test_main)"
+            (pkgs.writeShellScriptBin "unit" ''
               set -e
 
               # Ensure configured
@@ -567,12 +576,11 @@
 
               echo ""
               echo "✅ Unit tests complete"
-            '';
-          };
+            '');
 
           # Property-based tests (QuickCheck-style)
-          prop = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "prop" ''
+          prop = mkApp "Property-based tests"
+            (pkgs.writeShellScriptBin "prop" ''
               set -e
 
               # Ensure configured and built
@@ -601,12 +609,11 @@
 
               echo ""
               echo "✅ Property tests complete"
-            '';
-          };
+            '');
 
           # Integration tests
-          integ = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "integ" ''
+          integ = mkApp "Integration tests"
+            (pkgs.writeShellScriptBin "integ" ''
               set -e
 
               # Ensure configured and built
@@ -635,12 +642,11 @@
 
               echo ""
               echo "✅ Integration tests complete"
-            '';
-          };
+            '');
 
           # Performance benchmarks
-          perf = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "perf" ''
+          perf = mkApp "Benchmarks"
+            (pkgs.writeShellScriptBin "perf" ''
               set -e
 
               # Ensure configured and built
@@ -672,12 +678,11 @@
               echo "✅ Benchmarks complete"
               echo ""
               echo "Run full benchmark suite: cd test/bench && ./bench_allocators.sh"
-            '';
-          };
-        } // lib.optionalAttrs pkgs.stdenv.isLinux {
+            '');
+        } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # Test RISC-V with QEMU (Linux only)
-          test-riscv64 = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "test-riscv64" ''
+          test-riscv64 = mkApp "riscv64 cross build under qemu-riscv64"
+            (pkgs.writeShellScriptBin "test-riscv64" ''
               set -e
               echo "Running RISC-V tests with QEMU..."
               LIBUMEM=${self.packages.${system}.libumem-riscv64}
@@ -685,12 +690,11 @@
 
               ${pkgs.qemu}/bin/qemu-riscv64 $LIBUMEM/bin/umem_test || true
               echo "✓ RISC-V tests completed"
-            '';
-          };
+            '');
 
           # Test aarch64 with QEMU (Linux only)
-          test-aarch64 = flake-utils.lib.mkApp {
-            drv = pkgs.writeShellScriptBin "test-aarch64" ''
+          test-aarch64 = mkApp "aarch64 cross build under qemu-aarch64"
+            (pkgs.writeShellScriptBin "test-aarch64" ''
               set -e
               echo "Running aarch64 tests with QEMU..."
               LIBUMEM=${self.packages.${system}.libumem-aarch64}
@@ -698,8 +702,7 @@
 
               ${pkgs.qemu}/bin/qemu-aarch64 $LIBUMEM/bin/umem_test || true
               echo "✓ aarch64 tests completed"
-            '';
-          };
+            '');
         };
       }
     );
