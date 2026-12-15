@@ -5,6 +5,51 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [4.4.2] - 2026-12-15
+
+Build and packaging release: no library source changed.  ABI unchanged
+(soname libumem.so.2, libumem_malloc.so.1).
+
+### Fixed
+
+- **The Nix flake warned on evaluation and did not evaluate for all of its
+  systems.**  `stdenv.isLinux`/`isFreeBSD` (deprecated: "use
+  stdenv.hostPlatform.isLinux instead") are `stdenv.hostPlatform.*`, and
+  the apps carry a `meta.description`.  `nix flake check --all-systems` had
+  never evaluated: `aarch64-freebsd` is not a nixpkgs system (dropped),
+  nixpkgs 26.11 dropped `x86_64-darwin` (dropped; `aarch64-darwin` stays),
+  graphviz, lldb and lcov do not evaluate on FreeBSD (the package skips the
+  optional API docs there; the shells omit those three), and the FreeBSD
+  shell named `gmake`, which is `gnumake` in nixpkgs.  It is now clean.
+- **32-bit ARM builds failed to assemble `aal/umem_rseq_riscv64.S`**: its
+  GNU-stack note used `@progbits`, and `@` starts a comment on ARM.  It is
+  `%progbits`, as the aarch64 file has it.
+- **`test_inspect_e2e` FAILed where gdb may not attach** (Yama
+  `ptrace_scope=1`, as on GitHub's Ubuntu runners: gdb prints "ptrace:
+  Inappropriate ioctl for device" and exits 0).  It SKIPs, as the other
+  gdb-driven tests already did.
+
+### Changed
+
+- `flake.lock`: nixpkgs 2026-03-24 -> 2026-12-13, flake-utils 2024-11-13 ->
+  2026-11-11, nix-systems 2023-04-09 -> 2026-10-05.
+- The docs site's gems: sass-embedded 1.109, google-protobuf 4.37, kramdown
+  2.6.1 and patch releases of nine others; `bigdecimal` is declared, since
+  Ruby 3.4 no longer ships it and liquid 4 requires it.
+
+### Known
+
+- The GitHub mirror's CI has failed on every run since at least 4.3.2, and
+  two causes remain after the fixes above: the FreeBSD 14.1 VM job
+  segfaults in `umem_test2`/`umem_test3` (not seen on FreeBSD 15.1, where
+  libumem is qualified; not yet diagnosed), and the TSan job reports a race
+  on `umem_init_thr`, read without `umem_init_lock` in `umem_init()` by
+  design (a stale read can only say "not the initializer"), but a data race
+  under the C memory model.
+- Not qualified for 4.4.2: FreeBSD (the host was offline) and macOS (no
+  Mac host this round).  Neither has a code change since 4.4.1, where both
+  passed.
+
 ## [4.4.1] - 2026-12-02
 
 The macOS release: the test suite builds and passes there for the first
