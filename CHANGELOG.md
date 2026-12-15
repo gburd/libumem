@@ -5,6 +5,43 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [4.4.3] - 2026-12-15
+
+`make check` passes in the Nix sandbox, and the flake's native build now
+runs it.  Test-suite release: no library source changed.  ABI unchanged
+(soname libumem.so.2, libumem_malloc.so.1).
+
+### Fixed
+
+- **`test_writer_nofollow` failed without perl** (the Nix build
+  environment has none): its size and mode helpers used only perl, so the
+  0600 mode check compared an empty string.  They now use GNU `stat -c`,
+  BSD `stat -f` or perl, whichever answers with digits, and the test SKIPs
+  if none does.
+- **`test_cache_footprint` failed correct builds on hosts with more than 8
+  CPUs** (38,045 bytes per cache against a 20,480 limit at 64 CPU slots, on
+  a 48-CPU Nix builder).  Not a regression: 4.0.0 measures the same at
+  every CPU count.  The limit counted 128 B per CPU slot where each costs
+  about 450 B (the descriptor's `cache_cpu[]` entry, two depot maglists, an
+  rseq slot), and the arm's target, P6.4's page rounding, is invisible
+  above 16 slots: pre-fix and fixed builds measure the same from 32 up.
+  The footprint arm now runs at 8 CPU slots (`UMEM_OPTIONS=concurrency=8`,
+  unless the caller sets `UMEM_OPTIONS`), where the pre-P6.4 build fails
+  (18,997 > 13,312) and 4.4.3 passes (13,035).  38 KB per cache at 64 slots
+  is expected: per-cache per-CPU state is structural (P6.4b (3), declined).
+
+### Changed
+
+- **The Nix flake's native build runs `make check`** (`doCheck` was off for
+  a sandbox hang that 1eccc91 removed): 80 total, 60 PASS, 20 SKIP, 0 FAIL
+  on x86_64-linux, against the locked nixpkgs and against nixos-25.05.
+
+### Known
+
+- As 4.4.2: the GitHub mirror's FreeBSD 14.1 VM job and its TSan job still
+  fail.  FreeBSD and macOS were not requalified (no hosts this round); this
+  release changes only tests that already ran there.
+
 ## [4.4.2] - 2026-12-15
 
 Build and packaging release: no library source changed.  ABI unchanged
