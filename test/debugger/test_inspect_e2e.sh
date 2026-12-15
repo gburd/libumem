@@ -32,7 +32,10 @@ if command -v gdb >/dev/null 2>&1; then
 	_gdb_probe=$(timeout 20 gdb -nx -batch -p "$_sp_probe" -ex detach -ex quit 2>&1) && _gdb_rc=0 || _gdb_rc=$?
 	kill "$_sp_probe" 2>/dev/null || true
 	wait "$_sp_probe" 2>/dev/null || true
-	if [[ $_gdb_rc -ne 0 ]] || printf '%s' "$_gdb_probe" | grep -qiE 'dumped core|Value too large|cannot attach'; then
+	# gdb exits 0 when the attach itself fails (Yama ptrace_scope=1 on
+	# GitHub's Ubuntu runners prints "ptrace: Inappropriate ioctl for
+	# device"), so the text decides; same list as tool_common.sh's.
+	if [[ $_gdb_rc -ne 0 ]] || printf '%s' "$_gdb_probe" | grep -qiE 'dumped core|Value too large|cannot attach|ptrace|Operation not permitted'; then
 		echo "SKIP: gdb present but cannot attach on this platform (umem --pid needs it)"
 		printf '%s\n' "$_gdb_probe" | sed 's/^/  gdb: /' | head -3
 		exit 77
