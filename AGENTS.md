@@ -49,8 +49,11 @@ This burner account has rotated repeatedly (`numa` → `beef` → `bene` →
 `hotdog` → `kiwi` → `woof` → `ants` → `hound`), and profile names have been
 reused across accounts (373102893032 -> 170848442262 -> kiwi/830118047484 ->
 kiwi/505435643998 -> woof/176550300114 -> ants/927725693124 ->
-hound/820193651660 as of 2026-11-28, expiring 2026-12-04; the old account and
-its boxes are torn down on rotation).  `hound` is SHARED: it also runs the
+hound/820193651660 as of 2026-11-28, expired 2026-12-04 -> banjo/960095725128
+as of 2026-12-15, expected to expire ~2026-12-17, defined in
+~/.aws/credentials with no region, so always pass one; the old account and
+its boxes are torn down on rotation).  `banjo` is SHARED with Ra, zstd-dict,
+davros and postgres/box.  `hound` was SHARED: it also runs the
 maintainer's other projects (libxtc in us-east-2, the whole solnix fleet in
 us-west-2).  The libumem OpenIndiana host is ours, launched in us-west-2 from
 solnix's lx6 OI AMI: first access used that AMI's baked key only to install
@@ -238,7 +241,22 @@ This is ONE working tree with several agents editing it at once. Therefore:
 - If you break the shared build, fix it or report it immediately. Everyone
   else is blocked until you do.
 
-## 10. Current state: v4.4.1
+## 10. Current state: v4.4.3
+
+v4.4.3 (2026-12-15): `make check` passes in the Nix sandbox (80 / 60 PASS /
+20 SKIP / 0 FAIL on a 48-CPU builder), and the flake's native build runs it
+(`doCheck`).  `test_writer_nofollow` no longer needs perl;
+`test_cache_footprint` runs its footprint arm at 8 CPU slots, because above
+16 slots P6.4's page rounding is invisible and the old limit (128 B per
+slot; the real cost is ~450 B) failed correct builds.  38 KB per cache at 64
+slots is expected.  v4.4.2 (same day) fixed the flake: no deprecated
+`stdenv.is*`, `nix flake check --all-systems` clean for the first time,
+flake.lock updated; and the 32-bit ARM assembly of the riscv64 rseq file.
+Neither release changed library source.  Both qualified on c7i/c7g Debian
+(burner `banjo`), UltraSPARC and RISC-V (`test_norseq` only); FreeBSD's host
+was offline and there was no Mac host.  The GitHub mirror's CI still fails
+two jobs: FreeBSD 14.1 VM (`umem_test2`/`3` segfault, not on 15.1) and
+TSan's report of `umem_init_thr` read without the lock.
 
 v4.4.1 (2026-12-02) is the macOS release.  `make check` passes there for
 the first time (EC2 mac2-m1ultra.metal, macOS 26.7.3: 80 / 49 PASS / 31
