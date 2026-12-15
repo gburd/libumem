@@ -36,6 +36,19 @@
  * 128 B x ncpus and is legitimately part of the footprint.  On a 192-CPU box
  * (ncpus rounded to 256) the descriptor alone is 33 KB; that is P6.4b (3),
  * not this test.  FOOTPRINT_MAX is therefore 12 KB + 128 B x ncpus.
+ *
+ * THE FOOTPRINT ARM IS MEASURED AT 8 CPU SLOTS (UMEM_OPTIONS=concurrency=8,
+ * set by the caller; see below), not the host's count.  P6.4's defect is
+ * page rounding, which adds most of a page per per-CPU array per cache; at
+ * 32 slots or more each array already fills whole pages, so the defect
+ * adds nothing and no limit can see it.  Measured on a 48-CPU host, the
+ * pre-P6.4 build (e00fdf2^) against 4.4.2, bytes per cache: 18,997 vs
+ * 13,035 at 8 slots, 21,288 vs 17,565 at 16, 25,384 vs 25,757 at 32, and
+ * the same from there up (37,672 vs 38,045 at 64).  Run at the host's
+ * count, the arm therefore failed every correct build above 8 CPUs (the
+ * limit counts only cache_cpu[], not the two 128 B depot maglists and the
+ * rseq slot each CPU also costs) while unable to catch the regression it
+ * exists for.  At 8 slots the limit is 13,312 and the build is 13,035.
  */
 
 #include "umem.h"
@@ -54,6 +67,7 @@ extern uint32_t umem_max_ncpus;
 
 #define	NCACHES		2000
 #define	VMA_LEAK_MAX	200		/* was ~1,200 at this N pre-fix */
+#define	NCPU_SLOTS	8	/* where the footprint arm can see P6.4 */
 
 static long
 rss_kb(void)
@@ -77,6 +91,15 @@ main(void)
 	long per_cache_bytes, footprint_max, leaked;
 	int i, fails = 0;
 	void *warm;
+
+	/*
+	 * Pin the CPU-slot count before libumem starts (it reads UMEM_OPTIONS
+	 * in umem_init(), on the first allocation): see NCPU_SLOTS above.  A
+	 * caller's own UMEM_OPTIONS wins, so the arm can still be run at any
+	 * count by hand.
+	 */
+	if (getenv("UMEM_OPTIONS") == NULL)
+		(void) setenv("UMEM_OPTIONS", "concurrency=8", 0);
 
 	warm = umem_alloc(64, UMEM_DEFAULT);
 	if (warm != NULL)
