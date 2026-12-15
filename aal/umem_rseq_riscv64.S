@@ -525,7 +525,12 @@ umem_rseq_reload_attach:
 
 #endif /* __riscv && xlen==64 && __linux__ */
 
-/* Non-executable stack marker (always emit on Linux). */
+/*
+ * Non-executable stack marker (always emit on Linux).  %progbits, not
+ * @progbits: this file is assembled on every Linux target, and on 32-bit
+ * ARM '@' starts a comment, so "@progbits" failed with "junk at end of
+ * line" there.  GNU as accepts '%' on every target (as the aarch64 file).
+ */
 #if defined(__linux__)
-.section .note.GNU-stack, "", @progbits
+.section .note.GNU-stack, "", %progbits
 #endif
