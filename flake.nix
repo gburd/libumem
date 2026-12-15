@@ -102,19 +102,14 @@
             # Platform detection works automatically via config.guess
           ];
 
-          # NOTE: `nix build` does NOT run the test suite.
-          #
-          # doCheck was turned off for a hanging test and left off.  Anything
-          # produced by this flake is therefore a COMPILE result, not a
-          # correctness result -- do not read a successful `nix build` as
-          # "tests pass".  Use `nix run .#test-native`, or the autotools
-          # targets on EC2 (see AGENTS.md), to actually test.
-          #
-          # Re-enabling it needs the hang diagnosed first; `make check` itself
-          # is green on EC2 (8/8), so the hang is specific to the sandboxed
-          # Nix build environment and has not been root-caused.
-          doCheck = false;
-          # doCheck = (targetName == "native");
+          # The native build runs `make check` (80 entries; in the sandbox
+          # about 60 PASS and 20 SKIP: the debugger, preload-ratio and
+          # host-capability tests skip there, each printing why).  It used to
+          # be off for a hang in the sandbox, which 1eccc91 removed; the last
+          # two sandbox failures were fixed in 4.4.3.  Cross builds cannot
+          # run their tests.  This is still the smoke suite: the release gate
+          # (scripts/ec2/exit_criteria_gate.sh) runs the rest.
+          doCheck = targetName == "native";
 
           preCheck = lib.optionalString (targetName == "native") ''
             export LD_LIBRARY_PATH="$PWD/.libs:''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
