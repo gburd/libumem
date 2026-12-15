@@ -51,10 +51,27 @@ export LD_LIBRARY_PATH="$ROOT/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export DYLD_LIBRARY_PATH="$ROOT/.libs${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 
 FAIL=0
-# stat(1) is GNU's `-c` on Linux and the BSDs' `-f` on FreeBSD/macOS;
-# illumos's has neither unless GNU coreutils is first on PATH, so perl.
-fsize() { perl -e 'print ((stat shift)[7])' "$1"; }
-fmode() { perl -e 'printf "%o", (stat shift)[2] & 07777' "$1"; }
+# A file's size and octal mode, from whichever tool prints them: GNU stat
+# -c (Linux), BSD stat -f (FreeBSD, macOS), or perl (illumos, whose stat(1)
+# has neither form).  Each answer must be all digits: illumos's stat takes
+# -f as "file system" and prints a report.  The mode check guards the
+# profile's 0600, so without any of the three the test SKIPs rather than
+# compare an empty string.
+fstat() { # fstat <gnu-fmt> <bsd-fmt> <perl-expr> <file>
+	local v
+	for v in "$(stat -c "$1" "$4" 2>/dev/null)" \
+	    "$(stat -f "$2" "$4" 2>/dev/null)" \
+	    "$(perl -e "$3" "$4" 2>/dev/null)"; do
+		[[ $v =~ ^[0-9]+$ ]] && { echo "$v"; return 0; }
+	done
+	return 1
+}
+fsize() { fstat %s %z 'print ((stat shift)[7])' "$1"; }
+fmode() { fstat %a %Lp 'printf "%o", (stat shift)[2] & 07777' "$1"; }
+fmode "$ROOT/configure.ac" >/dev/null || {
+	echo "SKIP: no stat -c, stat -f or perl to read a file's mode"
+	exit 77
+}
 
 pass() { echo "  PASS: $1"; }
 fail() { echo "  FAIL: $1"; FAIL=1; }
