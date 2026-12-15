@@ -6,3 +6,8 @@ gem "just-the-docs", "~> 0.8"
 
 # Windows/JRuby portability for local previews (harmless elsewhere).
 gem "webrick", "~> 1.8"
+
+# liquid 4 requires bigdecimal, which Ruby 3.4 no longer ships as a default
+# gem, and which nothing in the graph declares once google-protobuf stops
+# depending on it (4.37): without this, jekyll fails to load.
+gem "bigdecimal"
